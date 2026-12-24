@@ -154,8 +154,11 @@ function ensureGtagStub(win: AnalyticsWindow): GtagCommand {
     win.dataLayer = [];
   }
   if (typeof win.gtag !== 'function') {
-    win.gtag = function gtag(...args: unknown[]) {
-      win.dataLayer!.push(args);
+    win.gtag = function gtag() {
+      // Google's gtag.js inspects Object.prototype.toString.call(item) === '[object Arguments]'
+      // and ignores plain Arrays pushed via rest parameters (...args).
+      // eslint-disable-next-line prefer-rest-params
+      (win.dataLayer = win.dataLayer || []).push(arguments);
     };
   }
   return win.gtag;
@@ -229,7 +232,6 @@ export function initAnalytics(
     ad_user_data: 'denied',
     ad_personalization: 'denied',
   });
-  gtag('js', new Date());
   gtag('set', 'allow_google_signals', false);
   gtag('set', 'allow_ad_personalization_signals', false);
   gtag('set', {
@@ -237,12 +239,15 @@ export function initAnalytics(
     page_location: initialLocation,
     page_path: initialPath,
     page_referrer: initialReferrer,
+    ignore_referrer: true,
   });
+  gtag('js', new Date());
   gtag('config', GA_MEASUREMENT_ID, {
     send_page_view: false,
     allow_google_signals: false,
     allow_ad_personalization_signals: false,
     anonymize_ip: true,
+    ignore_referrer: true,
     page_title: initialTitle,
     page_location: initialLocation,
     page_path: initialPath,
@@ -310,6 +315,7 @@ export function trackPageView(
     page_location: pageLocation,
     page_path: pagePath,
     page_referrer: pageReferrer,
+    ignore_referrer: true,
   });
 
   const payload: Record<string, string> = {

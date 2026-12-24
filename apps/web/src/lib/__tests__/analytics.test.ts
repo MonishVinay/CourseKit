@@ -66,6 +66,11 @@ function installMockBrowser(
   return { mockWindow, appendedScripts, store };
 }
 
+function getNormalizedDataLayerCalls(mockWindow: Record<string, unknown>): unknown[][] {
+  const dl = (mockWindow.dataLayer as unknown[]) ?? [];
+  return dl.map((entry) => Array.from(entry as ArrayLike<unknown>));
+}
+
 describe('GA4 privacy-safe analytics', () => {
   beforeEach(() => {
     resetAnalyticsStateForTests();
@@ -143,19 +148,17 @@ describe('GA4 privacy-safe analytics', () => {
         'https://accounts.google.com/o/oauth2/auth?code=secret123&state=xyz&login_hint=f20250047@hyderabad.bits-pilani.ac.in',
       ),
     ).toBe('https://accounts.google.com');
-    expect(
-      sanitizeReferrer(`${ANALYTICS_PRODUCTION_ORIGIN}/catalogue?dept=CS`),
-    ).toBe(`${ANALYTICS_PRODUCTION_ORIGIN}/catalogue`);
+    expect(sanitizeReferrer(`${ANALYTICS_PRODUCTION_ORIGIN}/catalogue?dept=CS`)).toBe(
+      `${ANALYTICS_PRODUCTION_ORIGIN}/catalogue`,
+    );
     expect(
       sanitizeReferrer(`${ANALYTICS_PRODUCTION_ORIGIN}/api/auth/google/callback?code=abc&state=123`),
     ).toBe('');
-    expect(
-      sanitizeReferrer(`${ANALYTICS_PRODUCTION_ORIGIN}/login?authError=bad`),
-    ).toBe('');
+    expect(sanitizeReferrer(`${ANALYTICS_PRODUCTION_ORIGIN}/login?authError=bad`)).toBe('');
     expect(sanitizeReferrer('javascript:alert(1)')).toBe('');
   });
 
-  it('sets sanitized page_location, page_title, and page_referrer globally so automatic GA4 events are sanitized, and deduplicates consecutive views', () => {
+  it('pushes genuine Arguments objects (not plain Arrays) into dataLayer so gtag.js processes commands, sanitizes automatic event defaults, and deduplicates consecutive views', () => {
     const { mockWindow, appendedScripts } = installMockBrowser(
       ANALYTICS_PRODUCTION_ORIGIN,
       'https://www.google.com/search?q=bits+timetable',
@@ -168,7 +171,14 @@ describe('GA4 privacy-safe analytics', () => {
       `https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`,
     );
 
-    const calls = (mockWindow.dataLayer as unknown[][]) ?? [];
+    const rawDl = (mockWindow.dataLayer as unknown[]) ?? [];
+    expect(rawDl.length).toBeGreaterThan(0);
+    for (const item of rawDl) {
+      expect(Object.prototype.toString.call(item)).toBe('[object Arguments]');
+      expect(Array.isArray(item)).toBe(false);
+    }
+
+    const calls = getNormalizedDataLayerCalls(mockWindow);
     expect(calls).toContainEqual([
       'consent',
       'default',
@@ -188,6 +198,7 @@ describe('GA4 privacy-safe analytics', () => {
         page_location: `${ANALYTICS_PRODUCTION_ORIGIN}/`,
         page_path: '/',
         page_referrer: 'https://www.google.com',
+        ignore_referrer: true,
       },
     ]);
     expect(calls).toContainEqual([
@@ -198,6 +209,7 @@ describe('GA4 privacy-safe analytics', () => {
         allow_google_signals: false,
         allow_ad_personalization_signals: false,
         anonymize_ip: true,
+        ignore_referrer: true,
         page_title: 'Coursekit — BITS Hyderabad Timetable Planner',
         page_location: `${ANALYTICS_PRODUCTION_ORIGIN}/`,
         page_path: '/',
@@ -216,24 +228,26 @@ describe('GA4 privacy-safe analytics', () => {
     ]);
 
     // Duplicate consecutive view (even with different non-sensitive query string) must be suppressed
-    const countBefore = calls.length;
+    const countBefore = rawDl.length;
     expect(trackPageView('/', '?ref=nav')).toBe(false);
-    expect(calls.length).toBe(countBefore);
+    expect(rawDl.length).toBe(countBefore);
 
     // Navigating to /builder?add=CS%20F211 updates global gtag defaults & fires sanitized page_view
     (mockWindow.location as { pathname: string; search: string }).pathname = '/builder';
     (mockWindow.location as { pathname: string; search: string }).search = '?add=CS%20F211';
     expect(trackPageView('/builder', '?add=CS%20F211')).toBe(true);
-    expect(calls[calls.length - 2]).toEqual([
+    const updatedCalls = getNormalizedDataLayerCalls(mockWindow);
+    expect(updatedCalls[updatedCalls.length - 2]).toEqual([
       'set',
       {
         page_title: 'Coursekit — Timetable Builder',
         page_location: `${ANALYTICS_PRODUCTION_ORIGIN}/builder`,
         page_path: '/builder',
         page_referrer: '',
+        ignore_referrer: true,
       },
     ]);
-    expect(calls[calls.length - 1]).toEqual([
+    expect(updatedCalls[updatedCalls.length - 1]).toEqual([
       'event',
       'page_view',
       {

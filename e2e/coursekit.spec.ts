@@ -16,6 +16,11 @@ test.describe('Coursekit End-to-End Flow', () => {
     await consentBtn.click();
     await expect(consentBtn).toContainText('Analytics: Enabled (Opt out)');
 
+    // Sensitive authError route must also never inject analytics
+    await page.goto('/login?authError=test_error');
+    await expect(page.locator('script[data-coursekit-ga]')).toHaveCount(0);
+    await page.goto('/');
+
     // 1. Sign in as onboarding-pending dev account 4-9412
     await page.getByRole('button', { name: /4-9412/i }).click();
     await expect(page).toHaveURL(/\/onboarding/);

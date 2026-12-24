@@ -26,7 +26,11 @@ export function AnalyticsProvider({ children }: { children: React.ReactNode }) {
     setConsentState(next);
     applyAnalyticsConsent(next);
     if (next === 'granted' && typeof window !== 'undefined') {
-      trackPageView(window.location.pathname);
+      trackPageView(
+        window.location.pathname,
+        window.location.search,
+        window.location.hash,
+      );
     }
   }, []);
 
@@ -48,9 +52,9 @@ export function AnalyticsRouteTracker() {
 
   useEffect(() => {
     if (consent === 'granted') {
-      trackPageView(location.pathname);
+      trackPageView(location.pathname, location.search, location.hash);
     }
-  }, [location.pathname, consent]);
+  }, [location.pathname, location.search, location.hash, consent]);
 
   return null;
 }

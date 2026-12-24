@@ -6,6 +6,8 @@ import {
   GA_MEASUREMENT_ID,
   initAnalytics,
   isAnalyticsAllowedOrigin,
+  isSensitiveAnalyticsUrl,
+  readAnalyticsConsent,
   resetAnalyticsStateForTests,
   sanitizePageLocation,
   sanitizePagePath,
@@ -14,12 +16,21 @@ import {
   trackPageView,
 } from '../analytics';
 
-function installMockBrowser(origin: string, referrer = '') {
+function installMockBrowser(
+  origin: string,
+  referrer = '',
+  urlParts: { pathname?: string; search?: string; hash?: string } = {},
+) {
   const store = new Map<string, string>();
   const appendedScripts: { src: string; async: boolean; dataset: Record<string, string> }[] = [];
 
   const mockWindow = {
-    location: { origin, pathname: '/' },
+    location: {
+      origin,
+      pathname: urlParts.pathname ?? '/',
+      search: urlParts.search ?? '',
+      hash: urlParts.hash ?? '',
+    },
     localStorage: {
       getItem: (k: string) => store.get(k) ?? null,
       setItem: (k: string, v: string) => {
@@ -64,6 +75,11 @@ describe('GA4 privacy-safe analytics', () => {
     vi.unstubAllGlobals();
   });
 
+  it('enables GA4 by default with opt-out support', () => {
+    installMockBrowser(ANALYTICS_PRODUCTION_ORIGIN);
+    expect(readAnalyticsConsent()).toBe('granted');
+  });
+
   it('allows analytics strictly on https://coursekit-bphc.onrender.com', () => {
     expect(isAnalyticsAllowedOrigin(ANALYTICS_PRODUCTION_ORIGIN)).toBe(true);
     expect(isAnalyticsAllowedOrigin('http://coursekit-bphc.onrender.com')).toBe(false);
@@ -76,9 +92,38 @@ describe('GA4 privacy-safe analytics', () => {
   it('does not initialize or send events on non-production origins', () => {
     const { mockWindow, appendedScripts } = installMockBrowser('http://localhost:5173');
     expect(initAnalytics()).toBe(false);
-    expect(trackPageView('/builder?add=CS%20F211')).toBe(false);
+    expect(trackPageView('/builder', '?add=CS%20F211')).toBe(false);
     expect(appendedScripts).toHaveLength(0);
     expect(mockWindow.dataLayer).toBeUndefined();
+  });
+
+  it('never loads the GA tag or initializes gtag on OAuth callbacks or URLs with sensitive parameters', () => {
+    const sensitiveCases = [
+      { pathname: '/api/auth/google/callback', search: '?code=4/0A&state=xyz' },
+      { pathname: '/auth/callback', search: '' },
+      { pathname: '/oauth/callback', search: '' },
+      { pathname: '/login', search: '?authError=Invalid+state' },
+      { pathname: '/', search: '?code=secret-oauth-code' },
+      { pathname: '/', search: '?state=csrf-token' },
+      { pathname: '/', search: '?email=f20250047@hyderabad.bits-pilani.ac.in' },
+      { pathname: '/login', search: '', hash: '#access_token=ya29.secret' },
+      { pathname: '/dashboard', search: '?token=eyJhbGciOiJIUzI1NiJ9.abc.def' },
+    ];
+
+    for (const tc of sensitiveCases) {
+      resetAnalyticsStateForTests();
+      expect(isSensitiveAnalyticsUrl(tc.pathname, tc.search ?? '', tc.hash ?? '')).toBe(true);
+
+      const { mockWindow, appendedScripts } = installMockBrowser(
+        ANALYTICS_PRODUCTION_ORIGIN,
+        '',
+        tc,
+      );
+      expect(initAnalytics()).toBe(false);
+      expect(trackPageView(tc.pathname, tc.search ?? '', tc.hash ?? '')).toBe(false);
+      expect(appendedScripts).toHaveLength(0);
+      expect(mockWindow.dataLayer).toBeUndefined();
+    }
   });
 
   it('strips query parameters, hashes, emails, and unknown paths before sending', () => {
@@ -92,25 +137,32 @@ describe('GA4 privacy-safe analytics', () => {
     expect(sanitizePageLocation('/login')).toBe(`${ANALYTICS_PRODUCTION_ORIGIN}/login`);
   });
 
-  it('sanitizes external and internal referrers without leaking tokens or queries', () => {
+  it('sanitizes external and internal referrers and drops sensitive internal callback referrers', () => {
     expect(
       sanitizeReferrer(
         'https://accounts.google.com/o/oauth2/auth?code=secret123&state=xyz&login_hint=f20250047@hyderabad.bits-pilani.ac.in',
       ),
     ).toBe('https://accounts.google.com');
     expect(
-      sanitizeReferrer(`${ANALYTICS_PRODUCTION_ORIGIN}/login?authError=sensitive_msg`),
-    ).toBe(`${ANALYTICS_PRODUCTION_ORIGIN}/login`);
+      sanitizeReferrer(`${ANALYTICS_PRODUCTION_ORIGIN}/catalogue?dept=CS`),
+    ).toBe(`${ANALYTICS_PRODUCTION_ORIGIN}/catalogue`);
+    expect(
+      sanitizeReferrer(`${ANALYTICS_PRODUCTION_ORIGIN}/api/auth/google/callback?code=abc&state=123`),
+    ).toBe('');
+    expect(
+      sanitizeReferrer(`${ANALYTICS_PRODUCTION_ORIGIN}/login?authError=bad`),
+    ).toBe('');
     expect(sanitizeReferrer('javascript:alert(1)')).toBe('');
   });
 
-  it('tracks unauthenticated visitors on production with ad personalization and auto pageviews disabled, and deduplicates consecutive views', () => {
+  it('sets sanitized page_location, page_title, and page_referrer globally so automatic GA4 events are sanitized, and deduplicates consecutive views', () => {
     const { mockWindow, appendedScripts } = installMockBrowser(
       ANALYTICS_PRODUCTION_ORIGIN,
       'https://www.google.com/search?q=bits+timetable',
+      { pathname: '/', search: '?utm_source=whatsapp' },
     );
 
-    expect(trackPageView('/?utm_source=whatsapp')).toBe(true);
+    expect(trackPageView('/', '?utm_source=whatsapp')).toBe(true);
     expect(appendedScripts).toHaveLength(1);
     expect(appendedScripts[0].src).toBe(
       `https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`,
@@ -130,6 +182,15 @@ describe('GA4 privacy-safe analytics', () => {
     expect(calls).toContainEqual(['set', 'allow_google_signals', false]);
     expect(calls).toContainEqual(['set', 'allow_ad_personalization_signals', false]);
     expect(calls).toContainEqual([
+      'set',
+      {
+        page_title: 'Coursekit — BITS Hyderabad Timetable Planner',
+        page_location: `${ANALYTICS_PRODUCTION_ORIGIN}/`,
+        page_path: '/',
+        page_referrer: 'https://www.google.com',
+      },
+    ]);
+    expect(calls).toContainEqual([
       'config',
       GA_MEASUREMENT_ID,
       {
@@ -137,6 +198,10 @@ describe('GA4 privacy-safe analytics', () => {
         allow_google_signals: false,
         allow_ad_personalization_signals: false,
         anonymize_ip: true,
+        page_title: 'Coursekit — BITS Hyderabad Timetable Planner',
+        page_location: `${ANALYTICS_PRODUCTION_ORIGIN}/`,
+        page_path: '/',
+        page_referrer: 'https://www.google.com',
       },
     ]);
     expect(calls).toContainEqual([
@@ -150,13 +215,24 @@ describe('GA4 privacy-safe analytics', () => {
       },
     ]);
 
-    // Duplicate consecutive view (even with different query string) must be suppressed
+    // Duplicate consecutive view (even with different non-sensitive query string) must be suppressed
     const countBefore = calls.length;
-    expect(trackPageView('/?add=CS%20F211')).toBe(false);
+    expect(trackPageView('/', '?ref=nav')).toBe(false);
     expect(calls.length).toBe(countBefore);
 
-    // Navigating to a different route works and omits raw query/personal data
-    expect(trackPageView('/builder?add=CS%20F211')).toBe(true);
+    // Navigating to /builder?add=CS%20F211 updates global gtag defaults & fires sanitized page_view
+    (mockWindow.location as { pathname: string; search: string }).pathname = '/builder';
+    (mockWindow.location as { pathname: string; search: string }).search = '?add=CS%20F211';
+    expect(trackPageView('/builder', '?add=CS%20F211')).toBe(true);
+    expect(calls[calls.length - 2]).toEqual([
+      'set',
+      {
+        page_title: 'Coursekit — Timetable Builder',
+        page_location: `${ANALYTICS_PRODUCTION_ORIGIN}/builder`,
+        page_path: '/builder',
+        page_referrer: '',
+      },
+    ]);
     expect(calls[calls.length - 1]).toEqual([
       'event',
       'page_view',

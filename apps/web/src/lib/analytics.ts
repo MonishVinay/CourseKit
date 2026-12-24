@@ -16,6 +16,35 @@ const ROUTE_TITLES: Record<string, string> = {
   '/settings': 'Coursekit — Settings',
 };
 
+const SENSITIVE_PARAM_KEYS = new Set([
+  'code',
+  'state',
+  'scope',
+  'authuser',
+  'hd',
+  'prompt',
+  'id_token',
+  'access_token',
+  'refresh_token',
+  'token',
+  'session',
+  'session_id',
+  'autherror',
+  'error',
+  'error_description',
+  'email',
+  'login_hint',
+  'user',
+  'username',
+  'secret',
+  'key',
+  'password',
+  'credential',
+]);
+
+const SENSITIVE_VALUE_RE = /@|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/i;
+const OAUTH_OR_CALLBACK_PATH_RE = /(?:^\/api\/auth(?:\/|$)|callback|oauth)/i;
+
 type GtagCommand = (...args: unknown[]) => void;
 
 interface AnalyticsWindow extends Window {
@@ -30,6 +59,40 @@ let hasTrackedInitialLoad = false;
 
 export function isAnalyticsAllowedOrigin(origin: string): boolean {
   return origin === ANALYTICS_PRODUCTION_ORIGIN;
+}
+
+function hasSensitiveParams(rawParams: string): boolean {
+  const cleaned = rawParams.replace(/^[?#]+/, '');
+  if (!cleaned) return false;
+  if (SENSITIVE_VALUE_RE.test(cleaned)) return true;
+
+  const params = new URLSearchParams(cleaned);
+  for (const [rawKey, rawVal] of params.entries()) {
+    const key = rawKey.trim().toLowerCase();
+    if (SENSITIVE_PARAM_KEYS.has(key)) return true;
+    if (SENSITIVE_VALUE_RE.test(rawVal)) return true;
+  }
+  return false;
+}
+
+export function isSensitiveAnalyticsUrl(
+  rawPathname: string,
+  rawSearch = '',
+  rawHash = '',
+): boolean {
+  const pathPart = (rawPathname.split(/[?#]/, 1)[0] ?? '/').trim();
+  const inlineQueryIndex = rawPathname.search(/[?#]/);
+  const inlineParams = inlineQueryIndex >= 0 ? rawPathname.slice(inlineQueryIndex) : '';
+
+  if (OAUTH_OR_CALLBACK_PATH_RE.test(pathPart) || SENSITIVE_VALUE_RE.test(pathPart)) {
+    return true;
+  }
+
+  return (
+    hasSensitiveParams(inlineParams) ||
+    hasSensitiveParams(rawSearch) ||
+    hasSensitiveParams(rawHash)
+  );
 }
 
 export function sanitizePagePath(rawPathname: string): string {
@@ -58,6 +121,9 @@ export function sanitizeReferrer(rawReferrer: string): string {
       return '';
     }
     if (parsed.origin === ANALYTICS_PRODUCTION_ORIGIN) {
+      if (isSensitiveAnalyticsUrl(parsed.pathname, parsed.search, parsed.hash)) {
+        return '';
+      }
       return `${ANALYTICS_PRODUCTION_ORIGIN}${sanitizePagePath(parsed.pathname)}`;
     }
     // Strip path, query parameters, hashes, and any credentials from external referrers
@@ -121,12 +187,25 @@ export function applyAnalyticsConsent(consent: AnalyticsConsent): void {
   }
 }
 
-export function initAnalytics(): boolean {
+export function initAnalytics(
+  rawPathname?: string,
+  rawSearch?: string,
+  rawHash?: string,
+): boolean {
   const win = getAnalyticsWindow();
   if (!win) return false;
   if (!isAnalyticsAllowedOrigin(win.location.origin)) {
     return false;
   }
+
+  const pathname = rawPathname ?? win.location.pathname;
+  const search = rawSearch ?? win.location.search ?? '';
+  const hash = rawHash ?? win.location.hash ?? '';
+
+  if (isSensitiveAnalyticsUrl(pathname, search, hash)) {
+    return false;
+  }
+
   if (readAnalyticsConsent() !== 'granted') {
     win[`ga-disable-${GA_MEASUREMENT_ID}`] = true;
     return false;
@@ -136,6 +215,12 @@ export function initAnalytics(): boolean {
 
   if (initialized) return true;
   initialized = true;
+
+  const initialPath = sanitizePagePath(pathname);
+  const initialTitle = sanitizePageTitle(initialPath);
+  const initialLocation = sanitizePageLocation(initialPath);
+  const initialReferrer =
+    typeof document !== 'undefined' ? sanitizeReferrer(document.referrer) : '';
 
   const gtag = ensureGtagStub(win);
   gtag('consent', 'default', {
@@ -147,11 +232,21 @@ export function initAnalytics(): boolean {
   gtag('js', new Date());
   gtag('set', 'allow_google_signals', false);
   gtag('set', 'allow_ad_personalization_signals', false);
+  gtag('set', {
+    page_title: initialTitle,
+    page_location: initialLocation,
+    page_path: initialPath,
+    page_referrer: initialReferrer,
+  });
   gtag('config', GA_MEASUREMENT_ID, {
     send_page_view: false,
     allow_google_signals: false,
     allow_ad_personalization_signals: false,
     anonymize_ip: true,
+    page_title: initialTitle,
+    page_location: initialLocation,
+    page_path: initialPath,
+    page_referrer: initialReferrer,
   });
 
   if (
@@ -168,12 +263,23 @@ export function initAnalytics(): boolean {
   return true;
 }
 
-export function trackPageView(rawPathname: string): boolean {
+export function trackPageView(
+  rawPathname: string,
+  rawSearch = '',
+  rawHash = '',
+): boolean {
   const win = getAnalyticsWindow();
   if (!win) return false;
   if (!isAnalyticsAllowedOrigin(win.location.origin)) {
     return false;
   }
+
+  const effectiveSearch = rawSearch || win.location.search || '';
+  const effectiveHash = rawHash || win.location.hash || '';
+  if (isSensitiveAnalyticsUrl(rawPathname, effectiveSearch, effectiveHash)) {
+    return false;
+  }
+
   if (readAnalyticsConsent() !== 'granted') {
     return false;
   }
@@ -183,7 +289,7 @@ export function trackPageView(rawPathname: string): boolean {
     return false;
   }
 
-  if (!initAnalytics()) {
+  if (!initAnalytics(rawPathname, effectiveSearch, effectiveHash)) {
     return false;
   }
 
@@ -196,6 +302,15 @@ export function trackPageView(rawPathname: string): boolean {
 
   lastTrackedPath = pagePath;
   hasTrackedInitialLoad = true;
+
+  // Keep global gtag defaults sanitized so automatic GA4 events (session_start,
+  // first_visit, user_engagement, scroll) also never read raw URLs, titles, or referrers.
+  win.gtag?.('set', {
+    page_title: pageTitle,
+    page_location: pageLocation,
+    page_path: pagePath,
+    page_referrer: pageReferrer,
+  });
 
   const payload: Record<string, string> = {
     page_title: pageTitle,

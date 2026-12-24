@@ -181,19 +181,20 @@ export function CataloguePage() {
                     key={course.offeringId}
                     className="rounded-2xl border border-stone-200 bg-white overflow-hidden"
                   >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedOfferingId(isExpanded ? null : course.offeringId)
-                      }
-                      className="w-full px-4 py-3.5 flex items-center justify-between gap-4 text-left hover:bg-stone-50/70 transition-colors cursor-pointer"
-                    >
-                      <div className="min-w-0">
+                    <div className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 hover:bg-stone-50/70 transition-colors">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedOfferingId(isExpanded ? null : course.offeringId)
+                        }
+                        aria-expanded={isExpanded}
+                        className="min-w-0 flex-1 text-left cursor-pointer"
+                      >
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-mono-code font-bold text-sm text-[#3B5BDB]">
                             {course.code}
                           </span>
-                          <span className="font-semibold text-sm text-zinc-900 truncate">
+                          <span className="font-semibold text-sm text-zinc-900 break-words">
                             {course.title}
                           </span>
                           {(() => {
@@ -225,22 +226,30 @@ export function CataloguePage() {
                           {course.sections.filter((s) => s.component === 'tutorial').length}T /{' '}
                           {course.sections.filter((s) => s.component === 'practical').length}P)
                         </div>
-                      </div>
-                      <div className="flex items-center gap-3 shrink-0">
+                      </button>
+                      <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
                         <Link
                           to={`/builder?add=${encodeURIComponent(course.code)}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-indigo-50 text-[#3B5BDB] hover:bg-indigo-100"
+                          className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-indigo-50 text-[#3B5BDB] hover:bg-indigo-100 whitespace-nowrap"
                         >
                           Plan in Builder
                         </Link>
-                        {isExpanded ? (
-                          <ChevronDown className="w-4 h-4 text-zinc-500" />
-                        ) : (
-                          <ChevronRight className="w-4 h-4 text-zinc-500" />
-                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedOfferingId(isExpanded ? null : course.offeringId)
+                          }
+                          aria-label={isExpanded ? `Collapse ${course.code}` : `Expand ${course.code}`}
+                          className="p-1 rounded-md text-zinc-500 hover:bg-stone-100 cursor-pointer"
+                        >
+                          {isExpanded ? (
+                            <ChevronDown className="w-4 h-4" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4" />
+                          )}
+                        </button>
                       </div>
-                    </button>
+                    </div>
 
                     {isExpanded && (
                       <div className="border-t border-stone-200 bg-stone-50/50 px-4 py-4 space-y-4">

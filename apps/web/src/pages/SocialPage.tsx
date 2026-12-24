@@ -159,7 +159,7 @@ export function SocialPage() {
 
         <div className="grid lg:grid-cols-12 gap-6 items-start">
           {/* Student Search & Connections */}
-          <section className="lg:col-span-5 space-y-4">
+          <section className="lg:col-span-5 min-w-0 space-y-4">
             <div className="rounded-2xl border border-stone-200 bg-white p-4 space-y-3">
               <div className="relative">
                 <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -179,12 +179,12 @@ export function SocialPage() {
                   return (
                     <div
                       key={person.id}
-                      className="py-3 flex items-center justify-between gap-2"
+                      className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           {person.displayName && (
-                            <span className="font-semibold text-sm text-zinc-900 truncate">
+                            <span className="font-semibold text-sm text-zinc-900 break-words">
                               {person.displayName}
                             </span>
                           )}
@@ -198,7 +198,7 @@ export function SocialPage() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           data-testid={`view-${person.username}`}
@@ -240,7 +240,7 @@ export function SocialPage() {
           </section>
 
           {/* Shared Timetable Panel */}
-          <section className="lg:col-span-7 space-y-4">
+          <section className="lg:col-span-7 min-w-0 space-y-4">
             {!selectedUser && (
               <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-10 text-center text-sm text-zinc-500">
                 Select a classmate and click <strong>View</strong> to inspect their shared timetable
@@ -270,10 +270,10 @@ export function SocialPage() {
             {sharedData && (
               <div className="space-y-4">
                 <div className="rounded-2xl border border-stone-200 bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       {sharedData.student.displayName && (
-                        <span className="font-bold text-base text-zinc-900">
+                        <span className="font-bold text-base text-zinc-900 break-words">
                           {sharedData.student.displayName}
                         </span>
                       )}
@@ -293,7 +293,7 @@ export function SocialPage() {
                     <select
                       value={sharedIdx}
                       onChange={(e) => setSharedIdx(Number(e.target.value))}
-                      className="rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold"
+                      className="w-full sm:w-auto max-w-full min-w-0 rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold"
                     >
                       {sharedData.timetables.map((entry, idx) => (
                         <option key={entry.timetable.id} value={idx}>

@@ -136,4 +136,38 @@ test.describe('Coursekit End-to-End Flow', () => {
     await page.getByRole('button', { name: /Save Settings/i }).click();
     await expect(page.getByText(/Academic profile and privacy settings saved/i)).toBeVisible();
   });
+
+  test('mobile viewports (320px & 390px) have no Social overflow and keep Catalogue Plan in Builder visible', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /5-9047/i }).click();
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+
+      // Social: open shared timetable and assert zero horizontal overflow
+      await page.goto('/social');
+      await page.getByTestId('view-4-9101').click();
+      await expect(page.getByText('Sharing main timetable and drafts')).toBeVisible();
+      const socialOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(socialOverflow).toBe(false);
+
+      // Catalogue: expand BITS U104 and assert Plan in Builder remains visible & clickable without truncation overflow
+      await page.goto('/catalogue');
+      await page.getByPlaceholder(/Search by course code/i).fill('BITS U104');
+      await page.getByText('BITS U104').first().click();
+      await expect(page.getByText('Mid-Semester Exam')).toBeVisible();
+      const planLink = page.locator('a[href*="/builder?add=BITS"]').first();
+      await expect(planLink).toBeVisible();
+      const box = await planLink.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+      await planLink.click();
+      await expect(page).toHaveURL(/\/builder\?add=BITS/);
+    }
+  });
 });

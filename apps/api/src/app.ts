@@ -6,7 +6,7 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ZodError } from 'zod';
+import { z, ZodError } from 'zod';
 import type { AppConfig } from './config.js';
 import type { DbPool } from './db/client.js';
 import { registerAuthRoutes } from './routes/auth.js';
@@ -87,7 +87,7 @@ export async function buildApp(options: {
       return reply.status(400).send({
         error: 'VALIDATION_ERROR',
         message: 'Invalid request input.',
-        details: err.flatten(),
+        details: z.flattenError(err),
       });
     }
     const maybeStatus = (err as { statusCode?: number }).statusCode;

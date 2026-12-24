@@ -1,0 +1,297 @@
+{
+  "source": {
+    "repository": "https://github.com/crux-bphc/chronofactorem-rewrite",
+    "file": "frontend/src/data/CDCs.json",
+    "note": "Programme names are human-readable interpretations of the degree codes. Verify current programme availability and official naming with BITS Hyderabad. The CDC file itself stores codes and semester course lists, not these display names."
+  },
+  "single_degree_programmes": [
+    {
+      "code": "A1",
+      "name": "B.E. Chemical Engineering",
+      "category": "B.E."
+    },
+    {
+      "code": "A2",
+      "name": "B.E. Civil Engineering",
+      "category": "B.E."
+    },
+    {
+      "code": "A3",
+      "name": "B.E. Electrical and Electronics Engineering",
+      "category": "B.E."
+    },
+    {
+      "code": "A4",
+      "name": "B.E. Mechanical Engineering",
+      "category": "B.E."
+    },
+    {
+      "code": "A5",
+      "name": "B.Pharm",
+      "category": "B.Pharm"
+    },
+    {
+      "code": "A7",
+      "name": "B.E. Computer Science",
+      "category": "B.E."
+    },
+    {
+      "code": "A8",
+      "name": "B.E. Electronics and Instrumentation",
+      "category": "B.E."
+    },
+    {
+      "code": "AA",
+      "name": "B.E. Electronics and Communication",
+      "category": "B.E."
+    },
+    {
+      "code": "AD",
+      "name": "B.E. Mathematics and Computing",
+      "category": "B.E."
+    },
+    {
+      "code": "AJ",
+      "name": "Programme name not verified",
+      "category": "B.E. code; verify official title"
+    },
+    {
+      "code": "B1",
+      "name": "M.Sc. Biological Sciences",
+      "category": "M.Sc."
+    },
+    {
+      "code": "B2",
+      "name": "M.Sc. Chemistry",
+      "category": "M.Sc."
+    },
+    {
+      "code": "B3",
+      "name": "M.Sc. Economics",
+      "category": "M.Sc."
+    },
+    {
+      "code": "B4",
+      "name": "M.Sc. Mathematics",
+      "category": "M.Sc."
+    },
+    {
+      "code": "B5",
+      "name": "M.Sc. Physics",
+      "category": "M.Sc."
+    },
+    {
+      "code": "B7",
+      "name": "Programme name not verified",
+      "category": "M.Sc. code; verify official title"
+    }
+  ],
+  "dual_degree_combinations": [
+    {
+      "code": "B1A1",
+      "msc_code": "B1",
+      "be_code": "A1"
+    },
+    {
+      "code": "B1A2",
+      "msc_code": "B1",
+      "be_code": "A2"
+    },
+    {
+      "code": "B1A3",
+      "msc_code": "B1",
+      "be_code": "A3"
+    },
+    {
+      "code": "B1A4",
+      "msc_code": "B1",
+      "be_code": "A4"
+    },
+    {
+      "code": "B1A7",
+      "msc_code": "B1",
+      "be_code": "A7"
+    },
+    {
+      "code": "B1A8",
+      "msc_code": "B1",
+      "be_code": "A8"
+    },
+    {
+      "code": "B1AA",
+      "msc_code": "B1",
+      "be_code": "AA"
+    },
+    {
+      "code": "B1AD",
+      "msc_code": "B1",
+      "be_code": "AD"
+    },
+    {
+      "code": "B2A1",
+      "msc_code": "B2",
+      "be_code": "A1"
+    },
+    {
+      "code": "B2A2",
+      "msc_code": "B2",
+      "be_code": "A2"
+    },
+    {
+      "code": "B2A3",
+      "msc_code": "B2",
+      "be_code": "A3"
+    },
+    {
+      "code": "B2A4",
+      "msc_code": "B2",
+      "be_code": "A4"
+    },
+    {
+      "code": "B2A7",
+      "msc_code": "B2",
+      "be_code": "A7"
+    },
+    {
+      "code": "B2A8",
+      "msc_code": "B2",
+      "be_code": "A8"
+    },
+    {
+      "code": "B2AA",
+      "msc_code": "B2",
+      "be_code": "AA"
+    },
+    {
+      "code": "B2AD",
+      "msc_code": "B2",
+      "be_code": "AD"
+    },
+    {
+      "code": "B3A1",
+      "msc_code": "B3",
+      "be_code": "A1"
+    },
+    {
+      "code": "B3A2",
+      "msc_code": "B3",
+      "be_code": "A2"
+    },
+    {
+      "code": "B3A3",
+      "msc_code": "B3",
+      "be_code": "A3"
+    },
+    {
+      "code": "B3A4",
+      "msc_code": "B3",
+      "be_code": "A4"
+    },
+    {
+      "code": "B3A7",
+      "msc_code": "B3",
+      "be_code": "A7"
+    },
+    {
+      "code": "B3A8",
+      "msc_code": "B3",
+      "be_code": "A8"
+    },
+    {
+      "code": "B3AA",
+      "msc_code": "B3",
+      "be_code": "AA"
+    },
+    {
+      "code": "B3AD",
+      "msc_code": "B3",
+      "be_code": "AD"
+    },
+    {
+      "code": "B4A1",
+      "msc_code": "B4",
+      "be_code": "A1"
+    },
+    {
+      "code": "B4A2",
+      "msc_code": "B4",
+      "be_code": "A2"
+    },
+    {
+      "code": "B4A3",
+      "msc_code": "B4",
+      "be_code": "A3"
+    },
+    {
+      "code": "B4A4",
+      "msc_code": "B4",
+      "be_code": "A4"
+    },
+    {
+      "code": "B4A7",
+      "msc_code": "B4",
+      "be_code": "A7"
+    },
+    {
+      "code": "B4A8",
+      "msc_code": "B4",
+      "be_code": "A8"
+    },
+    {
+      "code": "B4AA",
+      "msc_code": "B4",
+      "be_code": "AA"
+    },
+    {
+      "code": "B4AD",
+      "msc_code": "B4",
+      "be_code": "AD"
+    },
+    {
+      "code": "B5A1",
+      "msc_code": "B5",
+      "be_code": "A1"
+    },
+    {
+      "code": "B5A2",
+      "msc_code": "B5",
+      "be_code": "A2"
+    },
+    {
+      "code": "B5A3",
+      "msc_code": "B5",
+      "be_code": "A3"
+    },
+    {
+      "code": "B5A4",
+      "msc_code": "B5",
+      "be_code": "A4"
+    },
+    {
+      "code": "B5A7",
+      "msc_code": "B5",
+      "be_code": "A7"
+    },
+    {
+      "code": "B5A8",
+      "msc_code": "B5",
+      "be_code": "A8"
+    },
+    {
+      "code": "B5AA",
+      "msc_code": "B5",
+      "be_code": "AA"
+    },
+    {
+      "code": "B5AD",
+      "msc_code": "B5",
+      "be_code": "AD"
+    }
+  ],
+  "important_notes": [
+    "This list mirrors degree codes present in the repository CDC file; it is not a guaranteed complete list of currently offered Hyderabad programmes.",
+    "The CDC JSON is a timetable/degree-course mapping dataset, not an authoritative policy document.",
+    "Some dual-degree combinations may be historical or campus/cohort-specific. Confirm availability before using them for student onboarding.",
+    "The file's arrays should not automatically be interpreted as every course being an individually compulsory course; verify alternatives and curriculum rules."
+  ]
+}

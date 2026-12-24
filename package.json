@@ -1,0 +1,29 @@
+{
+  "name": "coursekit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Social timetable planning platform for BITS Pilani Hyderabad students",
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c cyan,magenta \"npm run dev --workspace=apps/api\" \"npm run dev --workspace=apps/web\"",
+    "build": "npm run build --workspace=packages/shared && npm run build --workspace=apps/api && npm run build --workspace=apps/web",
+    "start": "npm run start --workspace=apps/api",
+    "migrate": "npm run migrate --workspace=apps/api",
+    "import:catalogue": "npm run import:catalogue --workspace=apps/api --",
+    "import:curriculum": "npm run import:curriculum --workspace=apps/api",
+    "seed": "npm run seed --workspace=apps/api",
+    "setup:local": "npm run migrate && npm run import:curriculum && npm run import:catalogue -- data/seed/2026-27-semester-2.json && npm run seed",
+    "test": "npm run test --workspace=packages/shared && npm run test --workspace=apps/api",
+    "test:e2e": "npx tsx e2e/global-setup.ts && playwright test",
+    "lint": "npm run typecheck --workspace=packages/shared && npm run typecheck --workspace=apps/api && npm run typecheck --workspace=apps/web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "@playwright/test": "^1.51.1",
+    "typescript": "^5.8.2"
+  }
+}

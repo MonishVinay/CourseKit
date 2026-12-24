@@ -1,0 +1,108 @@
+import { expect, test } from '@playwright/test';
+
+test.describe('Coursekit End-to-End Flow', () => {
+  test('onboarding, builder, drafts, registration, social privacy, and settings', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.getByText('Sign in to Coursekit')).toBeVisible();
+
+    // 1. Sign in as onboarding-pending dev account 4-9412
+    await page.getByRole('button', { name: /4-9412/i }).click();
+    await expect(page).toHaveURL(/\/onboarding/);
+
+    // Complete onboarding (Dual degree B3 + A7, Sem 3-2)
+    await page.getByRole('button', { name: /Dual Degree/i }).first().click();
+    await page.locator('#primary-branch').selectOption('B3');
+    await page.locator('#secondary-branch').selectOption('A7');
+    await page.locator('#current-sem').selectOption('3-2');
+    await page.getByRole('button', { name: /Save & Enter Coursekit/i }).click();
+    await expect(page).toHaveURL(/\/dashboard/);
+    await expect(page.getByText('Welcome back')).toBeVisible();
+
+    // Sign out and sign in as primary seeded user 5-9047
+    await page.getByRole('button', { name: /Sign out/i }).click();
+    await expect(page).toHaveURL(/\/login/);
+    await page.getByRole('button', { name: /5-9047/i }).click();
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    // 2. Catalogue & CDC Explorer (2-2 CDCs + alternative course support across branch)
+    await page.getByRole('link', { name: 'Catalogue & CDCs' }).click();
+    await expect(page).toHaveURL(/\/catalogue/);
+    await page.getByRole('button', { name: /Mandatory Courses/i }).click();
+    await expect(page.getByText('Unverified Community Reference', { exact: true })).toBeVisible();
+    await expect(page.getByText('CS F211', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /Branch Alone/i }).click();
+    await expect(page.getByText('ECON F211', { exact: true })).toBeVisible();
+    await expect(page.getByText('MGTS F211', { exact: true })).toBeVisible();
+
+    // 3. Timetable Builder & Drafts
+    await page.getByRole('link', { name: 'Timetable Builder' }).click();
+    await expect(page).toHaveURL(/\/builder/);
+    await expect(page.locator('#draft-switcher')).toBeVisible();
+    await expect(page.locator('#draft-switcher')).toContainText('2-2 CS Primary Plan');
+
+    // Verify Exam Schedule Summary includes Course Name column and titles
+    await expect(page.locator('table th', { hasText: 'Course Name' })).toBeVisible();
+    await expect(page.locator('table td', { hasText: 'DATA STRUCTURES & ALGO' })).toBeVisible();
+
+    // Verify pre-selection clash indicator before adding a clashing section (CS F241 L2 clashes with L1 on Mon/Wed/Fri P8)
+    await page.getByPlaceholder(/Code or title/i).fill('CS F241');
+    await page.getByRole('button', { name: /CS F241/i }).first().click();
+    await expect(page.getByText(/Class clash: CS F241 L1/i).first()).toBeVisible();
+
+    // Verify Horizontal / Vertical layout toggle
+    await page.getByRole('button', { name: 'Horizontal' }).click();
+    await expect(page.locator('table th', { hasText: 'Day' })).toBeVisible();
+    await page.getByRole('button', { name: 'Vertical' }).click();
+
+    // Verify friend presence badge and 5-letter hover hint (Aarav) appear on sections
+    const friendBadge = page.locator('aside [data-testid="friend-presence-badge"]').first();
+    await expect(friendBadge).toBeVisible();
+    await friendBadge.hover();
+    await expect(friendBadge.getByText(/Aarav/)).toBeVisible();
+
+    // Duplicate current draft
+    await page.getByRole('button', { name: 'Duplicate' }).click();
+    await expect(page.locator('#draft-switcher')).toContainText('(Copy)');
+
+    // 4. Registration Workspace
+    await page.getByRole('link', { name: 'Registration' }).click();
+    await expect(page).toHaveURL(/\/register/);
+    await expect(page.getByText(/Coursekit never accesses, automates/i)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Start Registration' }).click();
+    await expect(page.getByText(/set it as your Main timetable/i)).toBeVisible();
+
+    // Click Unavailable? on a planned section to see alternative suggestions side-by-side
+    const unavailBtns = page.getByRole('button', { name: 'Unavailable?' });
+    await unavailBtns.first().click();
+    await expect(page.getByText(/Compatible Alternatives/i).first()).toBeVisible();
+
+    // Click Course Unavailable? to test swapping via Extra Courses & Friends' courses
+    const courseUnavailBtns = page.getByRole('button', { name: /Course Unavailable\?/i });
+    await courseUnavailBtns.first().click();
+    await expect(page.getByText('Course Swap Options')).toBeVisible();
+
+    // 5. Social: view mutual friend 4-9101 and private user 3-9318
+    await page.getByRole('link', { name: 'Social' }).click();
+    await expect(page).toHaveURL(/\/social/);
+    const searchInput = page.getByPlaceholder(/Search by username/i);
+    await searchInput.fill('4-9101');
+    await page.getByTestId('view-4-9101').click();
+    await expect(page.getByText('Sharing main timetable and drafts')).toBeVisible();
+    await expect(page.locator('table').getByText('Same section').first()).toBeVisible();
+
+    // Check restricted user 3-9318
+    await searchInput.fill('3-9318');
+    await page.getByTestId('view-3-9318').click();
+    await expect(page.getByText(/Access Restricted/i)).toBeVisible();
+
+    // 6. Settings: switch privacy to No one and verify persistence
+    await page.getByRole('link', { name: 'Settings' }).click();
+    await expect(page).toHaveURL(/\/settings/);
+    await page.getByRole('button', { name: /No one/i }).click();
+    await page.getByRole('button', { name: /Save Settings/i }).click();
+    await expect(page.getByText(/Academic profile and privacy settings saved/i)).toBeVisible();
+  });
+});

@@ -21,6 +21,7 @@ export const DAY_SHORT_LABELS: Record<DayCode, string> = {
 };
 
 export type ComponentType = 'lecture' | 'tutorial' | 'practical';
+export type CourseExamStatus = 'complete' | 'no_exam' | 'incomplete';
 export type DegreeType = 'single' | 'dual' | 'awaiting_dual';
 export type TimetableVisibility = 'followers' | 'mutuals' | 'nobody';
 export type RelationshipState = 'none' | 'following' | 'followed_by' | 'mutual';
@@ -96,6 +97,7 @@ export interface CatalogueCourse {
   creditHours?: number;
   units: number;
   examInfoComplete: boolean;
+  examStatus?: CourseExamStatus;
   sections: CatalogueSection[];
   exams: ExamSlot[];
 }
@@ -345,6 +347,7 @@ export interface SectionPresenceResponse {
 export interface StudentSocialSummary {
   id: string;
   username: string;
+  displayName: string | null;
   relationship: RelationshipState;
   followersCount: number;
   followingCount: number;

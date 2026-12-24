@@ -40,9 +40,16 @@ test.describe('Coursekit End-to-End Flow', () => {
     await page.getByRole('button', { name: /5-9047/i }).click();
     await expect(page).toHaveURL(/\/dashboard/);
 
-    // 2. Catalogue & CDC Explorer (2-2 CDCs + alternative course support across branch)
+    // 2. Catalogue & CDC Explorer (no-exam vs incomplete exam badges + 2-2 CDCs)
     await page.getByRole('link', { name: 'Catalogue & CDCs' }).click();
     await expect(page).toHaveURL(/\/catalogue/);
+    const catSearch = page.getByPlaceholder(/Search by course code/i);
+    await catSearch.fill('CS F266');
+    await expect(page.getByText('No exam', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Incomplete exam info')).toHaveCount(0);
+    await catSearch.fill('BITS U104');
+    await expect(page.getByText('Incomplete exam info', { exact: true }).first()).toBeVisible();
+
     await page.getByRole('button', { name: /Mandatory Courses/i }).click();
     await expect(page.getByText('Unverified Community Reference', { exact: true })).toBeVisible();
     await expect(page.getByText('CS F211', { exact: true })).toBeVisible();
@@ -98,11 +105,14 @@ test.describe('Coursekit End-to-End Flow', () => {
     await courseUnavailBtns.first().click();
     await expect(page.getByText('Course Swap Options')).toBeVisible();
 
-    // 5. Social: view mutual friend 4-9101 and private user 3-9318
+    // 5. Social: search by partial name, 4-digit suffix, view mutual friend 4-9101 and private user 3-9318
     await page.getByRole('link', { name: 'Social' }).click();
     await expect(page).toHaveURL(/\/social/);
-    const searchInput = page.getByPlaceholder(/Search by username/i);
-    await searchInput.fill('4-9101');
+    const searchInput = page.getByPlaceholder(/Search by name, username, or ID/i);
+    await searchInput.fill('aarav');
+    await expect(page.getByText('Aarav Sharma').first()).toBeVisible();
+    await expect(page.getByText('4-9101').first()).toBeVisible();
+    await searchInput.fill('9101');
     await page.getByTestId('view-4-9101').click();
     await expect(page.getByText('Sharing main timetable and drafts')).toBeVisible();
     await expect(page.locator('table').getByText('Same section').first()).toBeVisible();

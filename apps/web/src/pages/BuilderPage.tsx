@@ -1,6 +1,7 @@
 import {
   MAX_TIMETABLE_COURSES,
   analyzeTimetable,
+  getCourseExamStatus,
   previewSectionClash,
   type CatalogueCourse,
   type CatalogueSection,
@@ -800,11 +801,20 @@ export function BuilderPage() {
                         {isExpanded && (
                           <div className="border-t border-stone-200 px-3 py-2.5 space-y-2.5 bg-white rounded-b-xl">
                             <div className="flex items-center justify-between text-[11px]">
-                              <span className="text-zinc-500">
-                                {course.examInfoComplete
-                                  ? 'Midsem & Compre listed'
-                                  : 'Incomplete exam info'}
-                              </span>
+                              {(() => {
+                                const examStatus = getCourseExamStatus(course);
+                                if (examStatus === 'complete') {
+                                  return <span className="text-zinc-500">Midsem &amp; Compre listed</span>;
+                                }
+                                if (examStatus === 'no_exam') {
+                                  return <span className="text-zinc-500">No exam for this course</span>;
+                                }
+                                return (
+                                  <span className="text-amber-700 font-medium">
+                                    Incomplete exam info
+                                  </span>
+                                );
+                              })()}
                               <button
                                 type="button"
                                 onClick={() => void handleAddExtra(course)}
@@ -1221,9 +1231,12 @@ export function BuilderPage() {
                         const selectedLecCodes = course.sections
                           .filter((s) => sectionIds.has(s.id) && s.component === 'lecture')
                           .map((s) => s.sectionCode);
+                        const isNoExam = getCourseExamStatus(course) === 'no_exam';
                         const matchExams = (type: 'midsemester' | 'comprehensive') => {
                           const all = course.exams.filter((e) => e.examType === type);
-                          if (all.length === 0) return 'Not listed';
+                          if (all.length === 0) {
+                            return isNoExam ? 'No exam' : 'Missing / not listed';
+                          }
                           if (selectedLecCodes.length > 0) {
                             const matched = all.filter(
                               (e) =>

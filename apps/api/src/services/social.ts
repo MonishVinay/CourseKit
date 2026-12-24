@@ -17,18 +17,24 @@ function computeRelationship(viewerFollows: boolean, targetFollows: boolean): Re
   return 'none';
 }
 
+function escapeLikePattern(value: string): string {
+  return value.replace(/[!%_]/g, '!$&');
+}
+
 export async function searchStudentsByUsername(
   db: DbPool,
   viewerId: string,
   query: string,
   limit = 25,
 ): Promise<StudentSocialSummary[]> {
-  const clean = query.trim().toLowerCase();
+  const clean = query.trim().replace(/\s+/g, ' ').toLowerCase();
   const safeLimit = Math.min(Math.max(1, limit), 50);
+  const likePattern = `%${escapeLikePattern(clean)}%`;
 
   const res = await db.query<{
     id: string;
     username: string;
+    display_name: string | null;
     viewer_follows: boolean;
     target_follows: boolean;
     followers_count: string | number;
@@ -36,6 +42,7 @@ export async function searchStudentsByUsername(
   }>(
     `SELECT st.id,
             st.username,
+            st.display_name,
             EXISTS (
               SELECT 1 FROM follows f1 WHERE f1.follower_id = $1 AND f1.following_id = st.id
             ) AS viewer_follows,
@@ -46,17 +53,31 @@ export async function searchStudentsByUsername(
             (SELECT COUNT(*) FROM follows f4 WHERE f4.follower_id = st.id) AS following_count
      FROM students st
      WHERE st.id <> $1
-       AND ($2 = '' OR LOWER(st.username) LIKE $3)
+       AND (
+         $2 = ''
+         OR LOWER(st.username) LIKE $3 ESCAPE '!'
+         OR LOWER(SPLIT_PART(st.username, '-', 2)) LIKE $3 ESCAPE '!'
+         OR LOWER(COALESCE(st.display_name, '')) LIKE $3 ESCAPE '!'
+       )
      ORDER BY
        EXISTS (SELECT 1 FROM follows f1 WHERE f1.follower_id = $1 AND f1.following_id = st.id) DESC,
+       (
+         $2 <> ''
+         AND (
+           LOWER(st.username) = $2
+           OR LOWER(SPLIT_PART(st.username, '-', 2)) = $2
+           OR LOWER(COALESCE(st.display_name, '')) = $2
+         )
+       ) DESC,
        st.username ASC
      LIMIT $4`,
-    [viewerId, clean, `%${clean}%`, safeLimit],
+    [viewerId, clean, likePattern, safeLimit],
   );
 
   return res.rows.map((r) => ({
     id: r.id,
     username: r.username,
+    displayName: r.display_name ?? null,
     relationship: computeRelationship(r.viewer_follows, r.target_follows),
     followersCount: Number(r.followers_count),
     followingCount: Number(r.following_count),
@@ -85,12 +106,14 @@ export async function getMyFollowingAndCounts(
   const listRes = await db.query<{
     id: string;
     username: string;
+    display_name: string | null;
     target_follows: boolean;
     followers_count: string | number;
     following_count: string | number;
   }>(
     `SELECT st.id,
             st.username,
+            st.display_name,
             EXISTS (
               SELECT 1 FROM follows f2 WHERE f2.follower_id = st.id AND f2.following_id = $1
             ) AS target_follows,
@@ -109,6 +132,7 @@ export async function getMyFollowingAndCounts(
     following: listRes.rows.map((r) => ({
       id: r.id,
       username: r.username,
+      displayName: r.display_name ?? null,
       relationship: r.target_follows ? 'mutual' : 'following',
       followersCount: Number(r.followers_count),
       followingCount: Number(r.following_count),
@@ -173,6 +197,7 @@ async function getSingleStudentSocialSummary(
   const res = await db.query<{
     id: string;
     username: string;
+    display_name: string | null;
     viewer_follows: boolean;
     target_follows: boolean;
     followers_count: string | number;
@@ -180,6 +205,7 @@ async function getSingleStudentSocialSummary(
   }>(
     `SELECT st.id,
             st.username,
+            st.display_name,
             EXISTS (SELECT 1 FROM follows WHERE follower_id = $1 AND following_id = st.id) AS viewer_follows,
             EXISTS (SELECT 1 FROM follows WHERE follower_id = st.id AND following_id = $1) AS target_follows,
             (SELECT COUNT(*) FROM follows WHERE following_id = st.id) AS followers_count,
@@ -193,6 +219,7 @@ async function getSingleStudentSocialSummary(
   return {
     id: r.id,
     username: r.username,
+    displayName: r.display_name ?? null,
     relationship: computeRelationship(r.viewer_follows, r.target_follows),
     followersCount: Number(r.followers_count),
     followingCount: Number(r.following_count),

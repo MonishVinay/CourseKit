@@ -1,3 +1,5 @@
+import type { ComponentType, CourseExamStatus } from './types.js';
+
 export interface ParsedExamInfo {
   examDate: string | null; // "DD/MM" normalized
   startMinute: number | null;
@@ -113,4 +115,65 @@ export function parseExamNotation(
     slotLabel: `${formatMin(startMinute)}-${formatMin(endMinute)}`,
     parseOk: true,
   };
+}
+
+const NO_EXAM_TITLE_RE =
+  /\b(PROJECT|THESIS|SEMINAR|INDEPENDENT STUDY|READING COURSE|PRACTICE|WORKSHOP|FITNESS|SPORTS|SOCIAL CONDUCT)\b/i;
+
+export interface ExamClassificationInput {
+  title: string;
+  lectureHours: number;
+  practicalHours: number;
+  sections: { component: ComponentType; sectionCode?: string; code?: string }[];
+  exams: {
+    examType: 'midsemester' | 'comprehensive';
+    sectionCode?: string | null;
+    section?: string | null;
+    rawNotation?: string;
+    notation?: string;
+    parseOk?: boolean;
+  }[];
+}
+
+/**
+ * Distinguishes courses that genuinely do not have scheduled exams
+ * (Study/Lab/Design/Special Projects, Thesis, Seminars, Reading Courses,
+ * Independent Study, pure practical Labs without lectures, and Sports/Wellness)
+ * from courses whose exam schedule is missing or incomplete.
+ */
+export function isNoExamCourse(course: ExamClassificationInput): boolean {
+  if (course.exams.length > 0) return false;
+  const hasLectureSection = course.sections.some((s) => s.component === 'lecture');
+  if (!hasLectureSection) return true;
+  if (course.lectureHours === 0 && course.practicalHours === 0) return true;
+  return NO_EXAM_TITLE_RE.test(course.title);
+}
+
+export function evaluateCourseExamStatus(course: ExamClassificationInput): CourseExamStatus {
+  if (isNoExamCourse(course)) {
+    return 'no_exam';
+  }
+
+  const lectureCodes = course.sections
+    .filter((s) => s.component === 'lecture')
+    .map((s) => s.sectionCode ?? s.code ?? '')
+    .filter(Boolean);
+
+  const checkType = (examType: 'midsemester' | 'comprehensive'): boolean => {
+    const entries = course.exams.filter((e) => e.examType === examType);
+    if (entries.length === 0) return false;
+    const coversAllLectures =
+      lectureCodes.length === 0 ||
+      lectureCodes.every((lc) =>
+        entries.some((e) => (e.sectionCode ?? e.section ?? null) === lc || (e.sectionCode ?? e.section ?? null) === null),
+      );
+    if (!coversAllLectures) return false;
+    return entries.every((e) => {
+      if (typeof e.parseOk === 'boolean') return e.parseOk;
+      const raw = e.rawNotation ?? e.notation ?? '';
+      return parseExamNotation(examType, raw).parseOk;
+    });
+  };
+
+  return checkType('midsemester') && checkType('comprehensive') ? 'complete' : 'incomplete';
 }

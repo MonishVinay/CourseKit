@@ -66,6 +66,7 @@ export async function seedDevelopmentData(db: DbPool): Promise<void> {
     },
     {
       email: 'f20249205@hyderabad.bits-pilani.ac.in',
+      displayName: 'Riya Verma',
       degreeType: 'single',
       primary: 'AA',
       secondary: null,
@@ -76,6 +77,7 @@ export async function seedDevelopmentData(db: DbPool): Promise<void> {
     },
     {
       email: 'f20239318@hyderabad.bits-pilani.ac.in',
+      displayName: 'Kabir Nair',
       degreeType: 'single',
       primary: 'A3',
       secondary: null,
@@ -86,6 +88,7 @@ export async function seedDevelopmentData(db: DbPool): Promise<void> {
     },
     {
       email: 'f20259112@hyderabad.bits-pilani.ac.in',
+      displayName: 'Ananya Iyer',
       degreeType: 'awaiting_dual',
       primary: 'B5',
       secondary: null,
@@ -96,6 +99,7 @@ export async function seedDevelopmentData(db: DbPool): Promise<void> {
     },
     {
       email: 'f20249412@hyderabad.bits-pilani.ac.in',
+      displayName: 'Dev Patel',
       degreeType: 'single',
       primary: 'A7',
       secondary: null,

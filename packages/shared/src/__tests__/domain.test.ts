@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   analyzeTimetable,
+  evaluateCourseExamStatus,
+  isNoExamCourse,
   parseBitsHyderabadStudentEmail,
   parseExamNotation,
   previewSectionClash,
@@ -321,6 +323,99 @@ describe('Clash analysis & incomplete exam warnings', () => {
     const res = analyzeTimetable([{ offeringId: 3, sectionId: 301 }], map);
     expect(res.incompleteExamWarnings[0].missingMidsem).toBe(true);
     expect(res.incompleteExamWarnings[0].missingComprehensive).toBe(true);
+  });
+
+  it('distinguishes genuine no-exam courses (projects/labs) from genuinely incomplete exam courses', () => {
+    const studyProject: CatalogueCourse = {
+      offeringId: 401,
+      courseId: 401,
+      code: 'CS F266',
+      title: 'STUDY PROJECT',
+      computerCode: '1100',
+      lectureHours: 0,
+      practicalHours: 0,
+      units: 3,
+      examInfoComplete: false,
+      sections: [],
+      exams: [],
+    };
+    const labProject: CatalogueCourse = {
+      offeringId: 402,
+      courseId: 402,
+      code: 'CS F366',
+      title: 'LABORATORY PROJECT',
+      computerCode: '1101',
+      lectureHours: 0,
+      practicalHours: 0,
+      units: 3,
+      examInfoComplete: false,
+      sections: [],
+      exams: [],
+    };
+    const pureLab: CatalogueCourse = {
+      offeringId: 403,
+      courseId: 403,
+      code: 'EEE F245',
+      title: 'CONTROL SYSTEMS LABORATORY',
+      computerCode: '1889',
+      lectureHours: 0,
+      practicalHours: 1,
+      units: 1,
+      examInfoComplete: false,
+      sections: [
+        {
+          id: 4031,
+          offeringId: 403,
+          sectionCode: 'P1',
+          component: 'practical',
+          instructors: ['Prof Lab'],
+          meetings: [{ day: 'wed', period: 6, room: 'K125' }],
+        },
+      ],
+      exams: [],
+    };
+    const missingLectureExam: CatalogueCourse = {
+      offeringId: 404,
+      courseId: 404,
+      code: 'HSS F101',
+      title: 'UNDERSTANDING SELF AND SOCIETY',
+      computerCode: '2001',
+      lectureHours: 2,
+      practicalHours: 0,
+      units: 2,
+      examInfoComplete: false,
+      sections: [
+        {
+          id: 4041,
+          offeringId: 404,
+          sectionCode: 'L1',
+          component: 'lecture',
+          instructors: ['Prof HSS'],
+          meetings: [{ day: 'mon', period: 4, room: 'F101' }],
+        },
+      ],
+      exams: [],
+    };
+
+    expect(isNoExamCourse(studyProject)).toBe(true);
+    expect(evaluateCourseExamStatus(studyProject)).toBe('no_exam');
+    expect(evaluateCourseExamStatus(labProject)).toBe('no_exam');
+    expect(evaluateCourseExamStatus(pureLab)).toBe('no_exam');
+    expect(evaluateCourseExamStatus(missingLectureExam)).toBe('incomplete');
+
+    const map = new Map<number, CatalogueCourse>([
+      [pureLab.offeringId, pureLab],
+      [missingLectureExam.offeringId, missingLectureExam],
+    ]);
+    const analysis = analyzeTimetable(
+      [
+        { offeringId: pureLab.offeringId, sectionId: 4031 },
+        { offeringId: missingLectureExam.offeringId, sectionId: 4041 },
+      ],
+      map,
+    );
+    expect(analysis.incompleteExamWarnings).toHaveLength(1);
+    expect(analysis.incompleteExamWarnings[0].courseCode).toBe('HSS F101');
   });
 
   it('previews class and exam clashes before a section is added', () => {

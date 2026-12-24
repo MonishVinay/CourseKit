@@ -1,4 +1,4 @@
-import { parseExamNotation } from '@coursekit/shared';
+import { evaluateCourseExamStatus, parseExamNotation } from '@coursekit/shared';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { z } from 'zod';
@@ -229,32 +229,34 @@ export async function importCatalogueFromBuffer(
       );
       const courseId = courseRes.rows[0].id;
 
-      // Evaluate exam completeness
-      const lectureSecs = c.sections.filter((s) => s.component === 'lecture').map((s) => s.code);
+      // Evaluate exam completeness and no-exam classification
       const midExams = c.exams.midsemester ?? [];
       const compExams = c.exams.comprehensive ?? [];
-      const hasCompleteMid =
-        midExams.length > 0 &&
-        (lectureSecs.length === 0 ||
-          lectureSecs.every((ls) =>
-            midExams.some((e) => (e.section ?? null) === ls || (e.section ?? null) === null),
-          )) &&
-        midExams.every((e) => parseExamNotation('midsemester', e.notation).parseOk);
-      const hasCompleteComp =
-        compExams.length > 0 &&
-        (lectureSecs.length === 0 ||
-          lectureSecs.every((ls) =>
-            compExams.some((e) => (e.section ?? null) === ls || (e.section ?? null) === null),
-          )) &&
-        compExams.every((e) => parseExamNotation('comprehensive', e.notation).parseOk);
-
-      const examInfoComplete = hasCompleteMid && hasCompleteComp;
+      const examStatus = evaluateCourseExamStatus({
+        title: c.title.trim(),
+        lectureHours: c.credits?.lectureHours ?? 0,
+        practicalHours: c.credits?.practicalHours ?? 0,
+        sections: c.sections.map((s) => ({ component: s.component, code: s.code })),
+        exams: [
+          ...midExams.map((e) => ({
+            examType: 'midsemester' as const,
+            section: e.section ?? null,
+            notation: e.notation,
+          })),
+          ...compExams.map((e) => ({
+            examType: 'comprehensive' as const,
+            section: e.section ?? null,
+            notation: e.notation,
+          })),
+        ],
+      });
+      const examInfoComplete = examStatus === 'complete';
 
       const offRes = await tx.query<{ id: number }>(
         `INSERT INTO course_offerings
            (semester_id, course_id, title, computer_code, lecture_hours, practical_hours,
-            tutorial_hours, self_study_hours, credit_hours, units, exam_info_complete)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            tutorial_hours, self_study_hours, credit_hours, units, exam_info_complete, exam_status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          ON CONFLICT (semester_id, course_id) DO UPDATE SET
            title = EXCLUDED.title,
            computer_code = EXCLUDED.computer_code,
@@ -264,7 +266,8 @@ export async function importCatalogueFromBuffer(
            self_study_hours = EXCLUDED.self_study_hours,
            credit_hours = EXCLUDED.credit_hours,
            units = EXCLUDED.units,
-           exam_info_complete = EXCLUDED.exam_info_complete
+           exam_info_complete = EXCLUDED.exam_info_complete,
+           exam_status = EXCLUDED.exam_status
          RETURNING id`,
         [
           semesterId,
@@ -278,6 +281,7 @@ export async function importCatalogueFromBuffer(
           c.credits?.creditHours ?? 0,
           c.credits?.units ?? 0,
           examInfoComplete,
+          examStatus,
         ],
       );
       const offeringId = offRes.rows[0].id;

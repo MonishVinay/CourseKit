@@ -141,8 +141,8 @@ export function SocialPage() {
           <div>
             <h1 className="text-2xl font-extrabold text-zinc-900">Campus Social & Shared Plans</h1>
             <p className="text-sm text-zinc-600 mt-0.5">
-              Search classmates by username, compare common courses, and respect privacy settings.
-              Connection lists are always kept private.
+              Search classmates by full name, username, or 4-digit ID, compare common courses, and
+              respect privacy settings. Connection lists are always kept private.
             </p>
           </div>
           {myStats && (
@@ -167,7 +167,7 @@ export function SocialPage() {
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search by username (e.g. 4-9101, 5-90)..."
+                  placeholder="Search by name, username, or ID (e.g. Aarav, 4-9101, 9101)..."
                   className="w-full rounded-xl border border-stone-300 pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#3B5BDB]"
                 />
               </div>
@@ -183,7 +183,12 @@ export function SocialPage() {
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono-code font-bold text-sm text-zinc-900">
+                          {person.displayName && (
+                            <span className="font-semibold text-sm text-zinc-900 truncate">
+                              {person.displayName}
+                            </span>
+                          )}
+                          <span className="font-mono-code font-bold text-xs px-1.5 py-0.5 rounded bg-stone-100 text-zinc-700 border border-stone-200">
                             {person.username}
                           </span>
                           <RelationshipBadge rel={person.relationship} />
@@ -266,8 +271,13 @@ export function SocialPage() {
               <div className="space-y-4">
                 <div className="rounded-2xl border border-stone-200 bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono-code font-bold text-base text-zinc-900">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {sharedData.student.displayName && (
+                        <span className="font-bold text-base text-zinc-900">
+                          {sharedData.student.displayName}
+                        </span>
+                      )}
+                      <span className="font-mono-code font-bold text-xs px-2 py-0.5 rounded bg-stone-100 text-zinc-700 border border-stone-200">
                         {sharedData.student.username}
                       </span>
                       <RelationshipBadge rel={sharedData.student.relationship} />

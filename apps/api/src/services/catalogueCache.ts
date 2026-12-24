@@ -1,13 +1,15 @@
-import type {
-  AcademicDateDef,
-  CatalogueCourse,
-  CatalogueResponse,
-  CatalogueSection,
-  ComponentType,
-  DayCode,
-  ExamSlot,
-  PeriodDef,
-  SectionMeeting,
+import {
+  evaluateCourseExamStatus,
+  type AcademicDateDef,
+  type CatalogueCourse,
+  type CatalogueResponse,
+  type CatalogueSection,
+  type ComponentType,
+  type CourseExamStatus,
+  type DayCode,
+  type ExamSlot,
+  type PeriodDef,
+  type SectionMeeting,
 } from '@coursekit/shared';
 import crypto from 'node:crypto';
 import type { DbPool } from '../db/client.js';
@@ -74,10 +76,11 @@ export class CatalogueCache {
       credit_hours: number;
       units: number;
       exam_info_complete: boolean;
+      exam_status: CourseExamStatus;
     }>(
       `SELECT co.id AS offering_id, co.course_id, c.code, co.title, co.computer_code,
               co.lecture_hours, co.practical_hours, co.tutorial_hours, co.self_study_hours,
-              co.credit_hours, co.units, co.exam_info_complete
+              co.credit_hours, co.units, co.exam_info_complete, co.exam_status
        FROM course_offerings co
        JOIN courses c ON c.id = co.course_id
        WHERE co.semester_id = $1
@@ -189,6 +192,15 @@ export class CatalogueCache {
     const byCourseCode = new Map<string, CatalogueCourse>();
 
     for (const o of offeringsRes.rows) {
+      const sections = sectionsByOffering.get(o.offering_id) ?? [];
+      const exams = examsByOffering.get(o.offering_id) ?? [];
+      const examStatus = evaluateCourseExamStatus({
+        title: o.title,
+        lectureHours: o.lecture_hours,
+        practicalHours: o.practical_hours,
+        sections,
+        exams,
+      });
       const course: CatalogueCourse = {
         offeringId: o.offering_id,
         courseId: o.course_id,
@@ -201,9 +213,10 @@ export class CatalogueCache {
         selfStudyHours: o.self_study_hours,
         creditHours: o.credit_hours,
         units: o.units,
-        examInfoComplete: o.exam_info_complete,
-        sections: sectionsByOffering.get(o.offering_id) ?? [],
-        exams: examsByOffering.get(o.offering_id) ?? [],
+        examInfoComplete: examStatus === 'complete',
+        examStatus,
+        sections,
+        exams,
       };
       courses.push(course);
       byOfferingId.set(course.offeringId, course);

@@ -1,5 +1,6 @@
 import {
   SEMESTER_LABELS,
+  getCourseExamStatus,
   type CatalogueCourse,
   type SectionPresenceResponse,
 } from '@coursekit/shared';
@@ -195,11 +196,24 @@ export function CataloguePage() {
                           <span className="font-semibold text-sm text-zinc-900 truncate">
                             {course.title}
                           </span>
-                          {!course.examInfoComplete && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-                              <AlertTriangle className="w-3 h-3" /> Incomplete exam info
-                            </span>
-                          )}
+                          {(() => {
+                            const status = getCourseExamStatus(course);
+                            if (status === 'incomplete') {
+                              return (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                                  <AlertTriangle className="w-3 h-3" /> Incomplete exam info
+                                </span>
+                              );
+                            }
+                            if (status === 'no_exam') {
+                              return (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-stone-100 text-zinc-600 border border-stone-200">
+                                  No exam
+                                </span>
+                              );
+                            }
+                            return null;
+                          })()}
                           <FriendPresenceBadge presence={presence.byOffering[course.offeringId]} />
                         </div>
                         <div className="text-xs text-zinc-500 mt-0.5">
@@ -244,8 +258,12 @@ export function CataloguePage() {
                                     </li>
                                   ))}
                               </ul>
+                            ) : getCourseExamStatus(course) === 'no_exam' ? (
+                              <span className="text-zinc-500">
+                                No exam (project / lab / non-exam course)
+                              </span>
                             ) : (
-                              <span className="text-amber-700">Not listed in catalogue</span>
+                              <span className="text-amber-700">Missing / not listed in catalogue</span>
                             )}
                           </div>
                           <div className="rounded-xl border border-stone-200 bg-white p-3">
@@ -264,8 +282,12 @@ export function CataloguePage() {
                                     </li>
                                   ))}
                               </ul>
+                            ) : getCourseExamStatus(course) === 'no_exam' ? (
+                              <span className="text-zinc-500">
+                                No exam (project / lab / non-exam course)
+                              </span>
                             ) : (
-                              <span className="text-amber-700">Not listed in catalogue</span>
+                              <span className="text-amber-700">Missing / not listed in catalogue</span>
                             )}
                           </div>
                         </div>

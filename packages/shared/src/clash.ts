@@ -1,15 +1,21 @@
+import { evaluateCourseExamStatus } from './exams.js';
 import {
   DAYS,
   type CatalogueCourse,
   type CatalogueSection,
   type ClashAnalysis,
   type ClassClash,
+  type CourseExamStatus,
   type DayCode,
   type ExamClash,
   type ExamSlot,
   type IncompleteExamWarning,
   type TimetableSelectionItem,
 } from './types.js';
+
+export function getCourseExamStatus(course: CatalogueCourse): CourseExamStatus {
+  return course.examStatus ?? evaluateCourseExamStatus(course);
+}
 
 function resolveCourseExamSlots(
   course: CatalogueCourse,
@@ -168,6 +174,10 @@ export function analyzeTimetable(
   const incompleteExamWarnings: IncompleteExamWarning[] = [];
 
   for (const { course, sections } of byCourse.values()) {
+    if (getCourseExamStatus(course) === 'no_exam' && course.exams.length === 0) {
+      continue;
+    }
+
     const midRes = resolveCourseExamSlots(course, sections, 'midsemester');
     const compRes = resolveCourseExamSlots(course, sections, 'comprehensive');
 

@@ -17,7 +17,13 @@ describe('Coursekit API Integration, Privacy, and Registration Tests', () => {
   let db: DbPool;
   let config: AppConfig;
   let app: Awaited<ReturnType<typeof buildApp>>['app'];
-  let catalogueCourses: { offeringId: number; code: string; sections: { id: number; sectionCode: string; component: string }[] }[];
+  let catalogueCourses: {
+    offeringId: number;
+    code: string;
+    examStatus?: string;
+    examInfoComplete: boolean;
+    sections: { id: number; sectionCode: string; component: string }[];
+  }[];
 
   beforeAll(async () => {
     config = loadConfig({
@@ -46,6 +52,14 @@ describe('Coursekit API Integration, Privacy, and Registration Tests', () => {
     expect(catRes.statusCode).toBe(200);
     catalogueCourses = catRes.json().courses;
     expect(catalogueCourses.length).toBe(405);
+
+    const byCode = new Map(catalogueCourses.map((c) => [c.code, c]));
+    expect(byCode.get('CS F266')?.examStatus).toBe('no_exam');
+    expect(byCode.get('CS F366')?.examStatus).toBe('no_exam');
+    expect(byCode.get('EEE F245')?.examStatus).toBe('no_exam');
+    expect(byCode.get('BITS U104')?.examStatus).toBe('incomplete');
+    expect(byCode.get('HSS F101')?.examStatus).toBe('incomplete');
+    expect(byCode.get('CS F211')?.examStatus).toBe('complete');
   }, 60_000);
 
   afterAll(async () => {
@@ -409,8 +423,22 @@ describe('Coursekit API Integration, Privacy, and Registration Tests', () => {
     });
     const cookieB = extractCookie(loginB.headers['set-cookie']);
 
-    // Set displayName on B to test 5-char hint extraction
+    // Set displayName on B to test 5-char hint extraction and full-name / partial-name / 4-digit search
     await db.query(`UPDATE students SET display_name = 'Priya Nair' WHERE username = '5-0602'`);
+
+    for (const q of ['Priya Nair', 'priy', 'NAIR', '0602', '5-0602']) {
+      const searchMatch = await app.inject({
+        method: 'GET',
+        url: `/api/social/search?q=${encodeURIComponent(q)}`,
+        headers: { cookie: cookieA },
+      });
+      expect(searchMatch.statusCode).toBe(200);
+      const found = searchMatch.json().results.find((r: { username: string }) => r.username === '5-0602');
+      expect(found).toBeTruthy();
+      expect(found.displayName).toBe('Priya Nair');
+      expect(found).not.toHaveProperty('email');
+      expect(found).not.toHaveProperty('admissionBatch');
+    }
 
     const courseWithSections = catalogueCourses.filter((c) => c.sections.length > 0);
     const c1 = courseWithSections[0];

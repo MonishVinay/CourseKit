@@ -5,16 +5,18 @@ import {
   type SemesterLabel,
   type TimetableVisibility,
 } from '@coursekit/shared';
-import { CheckCircle2, Lock, Save, UserCog, Users } from 'lucide-react';
+import { CheckCircle2, Lock, Monitor, Moon, Save, Sun, UserCog, Users } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AppShell } from '../components/AppShell';
 import { useAuth } from '../context/AuthContext';
 import { useCatalogue } from '../context/CatalogueContext';
+import { useTheme, type ThemePreference } from '../context/ThemeContext';
 import { api, ApiError } from '../lib/api';
 
 export function SettingsPage() {
   const { student, setStudent } = useAuth();
   const { programmes } = useCatalogue();
+  const { theme, setTheme } = useTheme();
 
   const [degreeType, setDegreeType] = useState<DegreeType>(student?.degreeType ?? 'single');
   const [primaryBranch, setPrimaryBranch] = useState(student?.primaryBranchCode ?? 'A7');
@@ -280,6 +282,47 @@ export function SettingsPage() {
           </button>
         </div>
       </form>
+
+      <section className="max-w-3xl mt-6 rounded-2xl border border-stone-200 bg-white p-5 space-y-4">
+        <div className="flex items-center gap-2">
+          <Moon className="w-4 h-4 text-[#3B5BDB]" />
+          <h2 className="font-bold text-base text-zinc-900">Appearance</h2>
+        </div>
+        <p className="text-xs text-zinc-600">
+          Choose light mode, dark mode, or automatically match your device setting. Saved locally on
+          this browser.
+        </p>
+        <div className="grid sm:grid-cols-3 gap-2">
+          {(
+            [
+              { value: 'light', label: 'Light', icon: Sun, desc: 'Warm paper & crisp contrast' },
+              { value: 'dark', label: 'Dark', icon: Moon, desc: 'Low-glare dark workspace' },
+              { value: 'system', label: 'System', icon: Monitor, desc: 'Follow OS preference' },
+            ] as { value: ThemePreference; label: string; icon: typeof Sun; desc: string }[]
+          ).map((opt) => {
+            const Icon = opt.icon;
+            const active = theme === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setTheme(opt.value)}
+                className={`rounded-xl border p-3 text-left cursor-pointer transition-colors ${
+                  active
+                    ? 'border-[#3B5BDB] bg-indigo-50/70'
+                    : 'border-stone-200 hover:bg-stone-50'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 text-sm font-semibold text-zinc-900">
+                  <Icon className="w-4 h-4 text-[#3B5BDB]" />
+                  {opt.label}
+                </div>
+                <div className="text-[11px] text-zinc-600 mt-0.5">{opt.desc}</div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
     </AppShell>
   );
 }

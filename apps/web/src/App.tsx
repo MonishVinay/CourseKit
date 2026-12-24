@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CatalogueProvider } from './context/CatalogueContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { BuilderPage } from './pages/BuilderPage';
 import { CataloguePage } from './pages/CataloguePage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -46,73 +47,75 @@ function RequireLoginOnly({ children }: { children: React.ReactNode }) {
 
 export function App() {
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <CatalogueProvider>
-          <Routes>
-            <Route path="/" element={<LandingLoginPage />} />
-            <Route path="/login" element={<LandingLoginPage />} />
-            <Route
-              path="/onboarding"
-              element={
-                <RequireLoginOnly>
-                  <OnboardingPage />
-                </RequireLoginOnly>
-              }
-            />
-            <Route
-              path="/dashboard"
-              element={
-                <RequireStudent>
-                  <DashboardPage />
-                </RequireStudent>
-              }
-            />
-            <Route
-              path="/catalogue"
-              element={
-                <RequireStudent>
-                  <CataloguePage />
-                </RequireStudent>
-              }
-            />
-            <Route
-              path="/builder"
-              element={
-                <RequireStudent>
-                  <BuilderPage />
-                </RequireStudent>
-              }
-            />
-            <Route
-              path="/register"
-              element={
-                <RequireStudent>
-                  <RegisterPage />
-                </RequireStudent>
-              }
-            />
-            <Route
-              path="/social"
-              element={
-                <RequireStudent>
-                  <SocialPage />
-                </RequireStudent>
-              }
-            />
-            <Route
-              path="/settings"
-              element={
-                <RequireStudent>
-                  <SettingsPage />
-                </RequireStudent>
-              }
-            />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </CatalogueProvider>
-      </AuthProvider>
-    </BrowserRouter>
+    <ThemeProvider>
+      <BrowserRouter>
+        <AuthProvider>
+          <CatalogueProvider>
+            <Routes>
+              <Route path="/" element={<LandingLoginPage />} />
+              <Route path="/login" element={<LandingLoginPage />} />
+              <Route
+                path="/onboarding"
+                element={
+                  <RequireLoginOnly>
+                    <OnboardingPage />
+                  </RequireLoginOnly>
+                }
+              />
+              <Route
+                path="/dashboard"
+                element={
+                  <RequireStudent>
+                    <DashboardPage />
+                  </RequireStudent>
+                }
+              />
+              <Route
+                path="/catalogue"
+                element={
+                  <RequireStudent>
+                    <CataloguePage />
+                  </RequireStudent>
+                }
+              />
+              <Route
+                path="/builder"
+                element={
+                  <RequireStudent>
+                    <BuilderPage />
+                  </RequireStudent>
+                }
+              />
+              <Route
+                path="/register"
+                element={
+                  <RequireStudent>
+                    <RegisterPage />
+                  </RequireStudent>
+                }
+              />
+              <Route
+                path="/social"
+                element={
+                  <RequireStudent>
+                    <SocialPage />
+                  </RequireStudent>
+                }
+              />
+              <Route
+                path="/settings"
+                element={
+                  <RequireStudent>
+                    <SettingsPage />
+                  </RequireStudent>
+                }
+              />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </CatalogueProvider>
+        </AuthProvider>
+      </BrowserRouter>
+    </ThemeProvider>
   );
 }
 export default App;

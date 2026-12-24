@@ -1,6 +1,7 @@
 import { AlertCircle, ArrowRight, BookCheck, CalendarRange, ShieldCheck, Users } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { useAuth } from '../context/AuthContext';
 import { api, ApiError, type DevAccountSummary } from '../lib/api';
 
@@ -56,9 +57,12 @@ export function LandingLoginPage() {
               BITS Pilani Hyderabad
             </span>
           </div>
-          <span className="text-xs text-zinc-500 hidden sm:inline">
-            Exclusive to @hyderabad.bits-pilani.ac.in
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-zinc-500 hidden sm:inline">
+              Exclusive to @hyderabad.bits-pilani.ac.in
+            </span>
+            <ThemeToggle />
+          </div>
         </div>
       </header>
 
@@ -205,7 +209,7 @@ export function LandingLoginPage() {
                     <button
                       type="submit"
                       disabled={busyEmail !== null}
-                      className="rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold px-3 py-1.5 cursor-pointer disabled:opacity-60"
+                      className="rounded-lg bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 text-white text-xs font-semibold px-3 py-1.5 cursor-pointer disabled:opacity-60"
                     >
                       Test Login
                     </button>

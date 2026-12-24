@@ -203,7 +203,7 @@ export function TimetableGrid({
                   type="button"
                   title={`Remove ${entry.course.code} ${entry.section.sectionCode}`}
                   onClick={() => onRemoveSection(entry.section.id, entry.course.offeringId)}
-                  className="hidden group-hover:flex absolute -top-1.5 -right-1.5 h-4 w-4 rounded-full bg-zinc-800 text-white text-[10px] items-center justify-center hover:bg-rose-600 cursor-pointer"
+                  className="hidden group-hover:flex absolute -top-1.5 -right-1.5 h-4 w-4 rounded-full bg-zinc-800 dark:bg-zinc-700 border border-transparent dark:border-zinc-500 text-white text-[10px] items-center justify-center hover:bg-rose-600 cursor-pointer"
                 >
                   ×
                 </button>

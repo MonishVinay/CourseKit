@@ -604,7 +604,7 @@ export function BuilderPage() {
             <button
               type="button"
               onClick={() => void handleRenameSubmit()}
-              className="rounded-lg bg-zinc-900 text-white text-xs font-semibold px-3 py-2 cursor-pointer"
+              className="rounded-lg bg-zinc-900 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-2 cursor-pointer"
             >
               Save Name
             </button>

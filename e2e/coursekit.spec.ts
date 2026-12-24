@@ -98,9 +98,16 @@ test.describe('Coursekit End-to-End Flow', () => {
     await page.getByTestId('view-3-9318').click();
     await expect(page.getByText(/Access Restricted/i)).toBeVisible();
 
-    // 6. Settings: switch privacy to No one and verify persistence
+    // 6. Settings: switch privacy to No one and verify persistence + Dark mode toggle
     await page.getByRole('link', { name: 'Settings' }).click();
     await expect(page).toHaveURL(/\/settings/);
+    await page.getByTestId('theme-toggle').click();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await page.reload();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await page.getByTestId('theme-toggle').click();
+    await expect(page.locator('html')).not.toHaveClass(/dark/);
+
     await page.getByRole('button', { name: /No one/i }).click();
     await page.getByRole('button', { name: /Save Settings/i }).click();
     await expect(page.getByText(/Academic profile and privacy settings saved/i)).toBeVisible();

@@ -13,6 +13,7 @@ import React, { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useCatalogue } from '../context/CatalogueContext';
+import { ThemeToggle } from './ThemeToggle';
 
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -96,6 +97,7 @@ export function AppShell({
                 {student.username}
               </span>
             )}
+            <ThemeToggle />
             <button
               type="button"
               onClick={handleLogout}

@@ -5,9 +5,10 @@ import {
   type SemesterLabel,
   type TimetableVisibility,
 } from '@coursekit/shared';
-import { CheckCircle2, Lock, Monitor, Moon, Save, Sun, UserCog, Users } from 'lucide-react';
+import { BarChart3, CheckCircle2, Lock, Monitor, Moon, Save, Sun, UserCog, Users } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AppShell } from '../components/AppShell';
+import { useAnalytics } from '../context/AnalyticsContext';
 import { useAuth } from '../context/AuthContext';
 import { useCatalogue } from '../context/CatalogueContext';
 import { useTheme, type ThemePreference } from '../context/ThemeContext';
@@ -17,6 +18,7 @@ export function SettingsPage() {
   const { student, setStudent } = useAuth();
   const { programmes } = useCatalogue();
   const { theme, setTheme } = useTheme();
+  const { consent, isProductionDomain, setConsent } = useAnalytics();
 
   const [degreeType, setDegreeType] = useState<DegreeType>(student?.degreeType ?? 'single');
   const [primaryBranch, setPrimaryBranch] = useState(student?.primaryBranchCode ?? 'A7');
@@ -321,6 +323,57 @@ export function SettingsPage() {
               </button>
             );
           })}
+        </div>
+      </section>
+
+      <section className="max-w-3xl mt-6 rounded-2xl border border-stone-200 bg-white p-5 space-y-4">
+        <div className="flex items-center gap-2">
+          <BarChart3 className="w-4 h-4 text-[#3B5BDB]" />
+          <h2 className="font-bold text-base text-zinc-900">Anonymous Analytics Consent</h2>
+        </div>
+        <p className="text-xs text-zinc-600">
+          Coursekit only collects anonymized page-visit counts on{' '}
+          <span className="font-mono-code">coursekit-bphc.onrender.com</span> with ad
+          personalization and Google Signals disabled. Emails, BITS IDs, query parameters, and
+          timetables are never sent.
+        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 p-3.5">
+          <div>
+            <div className="text-sm font-semibold text-zinc-900">
+              Page Analytics ({consent === 'granted' ? 'Enabled' : 'Opted out'})
+            </div>
+            <div className="text-[11px] text-zinc-500 mt-0.5">
+              {isProductionDomain
+                ? 'Active on this production domain.'
+                : 'Inactive outside https://coursekit-bphc.onrender.com.'}
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="settings-analytics-enable"
+              onClick={() => setConsent('granted')}
+              className={`rounded-lg border px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                consent === 'granted'
+                  ? 'border-[#3B5BDB] bg-indigo-50 text-[#3B5BDB]'
+                  : 'border-stone-200 text-zinc-700 hover:bg-stone-50'
+              }`}
+            >
+              Enable
+            </button>
+            <button
+              type="button"
+              data-testid="settings-analytics-disable"
+              onClick={() => setConsent('denied')}
+              className={`rounded-lg border px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                consent === 'denied'
+                  ? 'border-rose-400 bg-rose-50 text-rose-800'
+                  : 'border-stone-200 text-zinc-700 hover:bg-stone-50'
+              }`}
+            >
+              Opt Out
+            </button>
+          </div>
         </div>
       </section>
     </AppShell>

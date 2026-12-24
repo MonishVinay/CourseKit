@@ -1,5 +1,6 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AnalyticsProvider, AnalyticsRouteTracker } from './context/AnalyticsContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CatalogueProvider } from './context/CatalogueContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -49,8 +50,10 @@ export function App() {
   return (
     <ThemeProvider>
       <BrowserRouter>
-        <AuthProvider>
-          <CatalogueProvider>
+        <AnalyticsProvider>
+          <AnalyticsRouteTracker />
+          <AuthProvider>
+            <CatalogueProvider>
             <Routes>
               <Route path="/" element={<LandingLoginPage />} />
               <Route path="/login" element={<LandingLoginPage />} />
@@ -114,6 +117,7 @@ export function App() {
             </Routes>
           </CatalogueProvider>
         </AuthProvider>
+        </AnalyticsProvider>
       </BrowserRouter>
     </ThemeProvider>
   );

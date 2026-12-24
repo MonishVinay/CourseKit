@@ -2,11 +2,13 @@ import { AlertCircle, ArrowRight, BookCheck, CalendarRange, ShieldCheck, Users }
 import React, { useEffect, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { useAnalytics } from '../context/AnalyticsContext';
 import { useAuth } from '../context/AuthContext';
 import { api, ApiError, type DevAccountSummary } from '../lib/api';
 
 export function LandingLoginPage() {
   const { student, authConfig, devLogin } = useAuth();
+  const { consent, toggleConsent } = useAnalytics();
   const [searchParams] = useSearchParams();
   const [devAccounts, setDevAccounts] = useState<DevAccountSummary[]>([]);
   const [customEmail, setCustomEmail] = useState('');
@@ -220,6 +222,22 @@ export function LandingLoginPage() {
           </div>
         </section>
       </main>
+
+      <footer className="border-t border-stone-200 bg-white/80">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
+          <span>
+            Privacy-first anonymous page metrics only (no emails, BITS IDs, or timetable data).
+          </span>
+          <button
+            type="button"
+            data-testid="analytics-consent-toggle"
+            onClick={toggleConsent}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-stone-100 transition-colors cursor-pointer"
+          >
+            Analytics: {consent === 'granted' ? 'Enabled (Opt out)' : 'Disabled (Enable)'}
+          </button>
+        </div>
+      </footer>
     </div>
   );
 }

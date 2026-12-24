@@ -17,7 +17,7 @@
     "import:curriculum": "npm run import:curriculum --workspace=apps/api",
     "seed": "npm run seed --workspace=apps/api",
     "setup:local": "npm run migrate && npm run import:curriculum && npm run import:catalogue -- data/seed/2026-27-semester-2.json && npm run seed",
-    "test": "npm run test --workspace=packages/shared && npm run test --workspace=apps/api",
+    "test": "npm run test --workspace=packages/shared && npm run test --workspace=apps/api && npm run test --workspace=apps/web",
     "test:e2e": "npx tsx e2e/global-setup.ts && playwright test",
     "lint": "npm run typecheck --workspace=packages/shared && npm run typecheck --workspace=apps/api && npm run typecheck --workspace=apps/web"
   },

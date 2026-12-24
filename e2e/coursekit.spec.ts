@@ -7,6 +7,15 @@ test.describe('Coursekit End-to-End Flow', () => {
     await page.goto('/');
     await expect(page.getByText('Sign in to Coursekit')).toBeVisible();
 
+    // Ensure GA4 script never loads on non-production origins and optional consent toggle works
+    await expect(page.locator('script[data-coursekit-ga]')).toHaveCount(0);
+    const consentBtn = page.getByTestId('analytics-consent-toggle');
+    await expect(consentBtn).toContainText('Analytics: Enabled (Opt out)');
+    await consentBtn.click();
+    await expect(consentBtn).toContainText('Analytics: Disabled (Enable)');
+    await consentBtn.click();
+    await expect(consentBtn).toContainText('Analytics: Enabled (Opt out)');
+
     // 1. Sign in as onboarding-pending dev account 4-9412
     await page.getByRole('button', { name: /4-9412/i }).click();
     await expect(page).toHaveURL(/\/onboarding/);

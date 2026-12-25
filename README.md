@@ -111,21 +111,6 @@ npm run test:e2e
 ```
 
 ---
-
-## Free-Tier Deployment Recommendation
-
-For ~200 students and up to 50 concurrent registration users at **$0/month**:
-
-1. **Database — Neon (Free Tier)** or **Supabase (Free Tier)**:
-   - Managed PostgreSQL (`0.5 GB` storage, more than 20× what 200 users + catalogues require).
-   - Set `DATABASE_URL=postgres://...?sslmode=require`.
-2. **Full-Stack Container — Render Web Service (Free Tier)** or **Koyeb (Free Nano)** or **Fly.io**:
-   - Build with the included `Dockerfile` (serves both the Fastify API and the static Vite SPA from a single origin, keeping `HttpOnly; SameSite=Lax; Secure` cookies simple and eliminating CORS preflights).
-   - Set `NODE_ENV=production`, `ENABLE_DEV_AUTH=false`, a strong 32+ char `SESSION_SECRET`, `COOKIE_SECURE=true`, `APP_ORIGIN=https://your-app.onrender.com`, and Google OAuth credentials (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`).
-   - Remember to configure Google Cloud Console OAuth Authorized Redirect URI to `https://your-domain/api/auth/google/callback` and restrict Workspace/user verification appropriately.
-
----
-
 ## Backup & Recovery
 
 ### Logical Database Backup (`pg_dump`)

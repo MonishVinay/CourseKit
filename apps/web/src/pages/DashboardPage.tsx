@@ -161,33 +161,23 @@ export function DashboardPage() {
         <div className="grid lg:grid-cols-12 gap-6">
           {/* Mandatory Course Checklist */}
           <section className="lg:col-span-7 rounded-2xl border border-stone-200 bg-white p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="font-bold text-base text-zinc-900 flex items-center gap-2">
-                  <BookOpen className="w-4 h-4 text-[#3B5BDB]" />
-                  Mandatory Courses (CDC Checklist)
-                </h2>
-                <p className="text-xs text-zinc-500 mt-0.5">
-                  Based on {student?.effectiveProgrammeCode} · Semester {student?.currentSemester}
-                </p>
-              </div>
-              <span
-                className={`text-[11px] font-semibold px-2.5 py-1 rounded-full ${
-                  recommendations?.hasVerifiedBatchCurriculum
-                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                    : 'bg-amber-50 text-amber-800 border border-amber-200'
-                }`}
-              >
-                {recommendations?.hasVerifiedBatchCurriculum
-                  ? 'Verified Curriculum'
-                  : 'Community Reference (Unverified)'}
-              </span>
+            <div>
+              <h2 className="font-bold text-base text-zinc-900 flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-[#3B5BDB]" />
+                Mandatory Courses (CDC Checklist)
+              </h2>
+              <p className="text-xs text-zinc-500 mt-0.5">
+                Based on {student?.effectiveProgrammeCode} · Semester {student?.currentSemester}
+              </p>
             </div>
 
-            {recommendations?.notice && (
+            {student?.degreeType === 'awaiting_dual' && student.primaryBranchCode && (
               <div className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs text-zinc-600 flex items-start gap-2">
                 <Info className="w-4 h-4 text-zinc-500 shrink-0 mt-0.5" />
-                <span>{recommendations.notice}</span>
+                <span>
+                  Showing {student.primaryBranchCode} requirements while awaiting second-degree
+                  allocation.
+                </span>
               </div>
             )}
 
@@ -247,7 +237,7 @@ export function DashboardPage() {
             ) : (
               <div className="text-sm text-zinc-500 py-6 text-center border border-dashed border-stone-200 rounded-xl">
                 No CDC entries listed for {student?.effectiveProgrammeCode} semester{' '}
-                {student?.currentSemester} in the community dataset.
+                {student?.currentSemester}.
               </div>
             )}
           </section>

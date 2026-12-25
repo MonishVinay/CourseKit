@@ -28,7 +28,7 @@ export function SettingsPage() {
   );
 
   const [visibility, setVisibility] = useState<TimetableVisibility>(
-    student?.timetableVisibility ?? 'mutuals',
+    student?.timetableVisibility ?? 'followers',
   );
   const [shareDrafts, setShareDrafts] = useState<boolean>(student?.shareDrafts ?? false);
 
@@ -208,14 +208,14 @@ export function SettingsPage() {
               {(
                 [
                   {
-                    value: 'mutuals',
-                    label: 'Mutual followers only',
-                    desc: 'Default. Both students follow each other.',
-                  },
-                  {
                     value: 'followers',
                     label: 'Followers',
-                    desc: 'Anyone who follows you can view.',
+                    desc: 'Default. Anyone who follows you can view.',
+                  },
+                  {
+                    value: 'mutuals',
+                    label: 'Mutual followers only',
+                    desc: 'Both students follow each other.',
                   },
                   {
                     value: 'nobody',

@@ -310,7 +310,11 @@ describe('Coursekit API Integration, Privacy, and Registration Tests', () => {
     expect(bPublic).not.toHaveProperty('admissionBatch');
     expect(bPublic).not.toHaveProperty('effectiveProgrammeCode');
 
-    // Default privacy is 'mutuals', shareDrafts=false -> A cannot view B yet
+    // Default privacy is 'followers', shareDrafts=false -> A cannot view B before following
+    const profileB = await app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: cookieB } });
+    expect(profileB.json().student.timetableVisibility).toBe('followers');
+    expect(profileB.json().student.shareDrafts).toBe(false);
+
     const deny1 = await app.inject({
       method: 'GET',
       url: '/api/social/students/5-0502/timetables',
@@ -318,31 +322,16 @@ describe('Coursekit API Integration, Privacy, and Registration Tests', () => {
     });
     expect(deny1.statusCode).toBe(403);
 
-    // A follows B (1-way): still denied under 'mutuals'
+    // A follows B (1-way): allowed under default 'followers', sharing ONLY main timetable
     await app.inject({ method: 'POST', url: '/api/social/follow/5-0502', headers: { cookie: cookieA } });
-    const deny2 = await app.inject({
+    const allowDefaultFollowers = await app.inject({
       method: 'GET',
       url: '/api/social/students/5-0502/timetables',
       headers: { cookie: cookieA },
     });
-    expect(deny2.statusCode).toBe(403);
-
-    // B switches to 'followers': A can now view ONLY B's main timetable
-    const patchFollowers = await app.inject({
-      method: 'PATCH',
-      url: '/api/profile/settings',
-      headers: { cookie: cookieB },
-      payload: { timetableVisibility: 'followers', shareDrafts: false },
-    });
-    expect(patchFollowers.statusCode).toBe(200);
-    const allowFollowers = await app.inject({
-      method: 'GET',
-      url: '/api/social/students/5-0502/timetables',
-      headers: { cookie: cookieA },
-    });
-    expect(allowFollowers.statusCode).toBe(200);
-    expect(allowFollowers.json().timetables).toHaveLength(1);
-    expect(allowFollowers.json().timetables[0].timetable.id).toBe(bMainId);
+    expect(allowDefaultFollowers.statusCode).toBe(200);
+    expect(allowDefaultFollowers.json().timetables).toHaveLength(1);
+    expect(allowDefaultFollowers.json().timetables[0].timetable.id).toBe(bMainId);
 
     // B enables shareDrafts=true -> A sees both main + draft
     await app.inject({
@@ -359,13 +348,21 @@ describe('Coursekit API Integration, Privacy, and Registration Tests', () => {
     expect(allowDrafts.statusCode).toBe(200);
     expect(allowDrafts.json().timetables).toHaveLength(2);
 
-    // B switches back to 'mutuals', B follows A -> mutuals -> A has access
+    // B switches to 'mutuals', shareDrafts=false -> 1-way follow is now denied
     await app.inject({
       method: 'PATCH',
       url: '/api/profile/settings',
       headers: { cookie: cookieB },
       payload: { timetableVisibility: 'mutuals', shareDrafts: false },
     });
+    const denyOneWayMutual = await app.inject({
+      method: 'GET',
+      url: '/api/social/students/5-0502/timetables',
+      headers: { cookie: cookieA },
+    });
+    expect(denyOneWayMutual.statusCode).toBe(403);
+
+    // B follows A -> mutuals -> A has access to main timetable only
     await app.inject({ method: 'POST', url: '/api/social/follow/5-0501', headers: { cookie: cookieB } });
     const allowMutuals = await app.inject({
       method: 'GET',
@@ -469,7 +466,7 @@ describe('Coursekit API Integration, Privacy, and Registration Tests', () => {
       payload: { selections: [{ offeringId: c3.offeringId, sectionId: c3.sections[0].id }] },
     });
 
-    // Mutual follow between A and B -> A is authorized under B's default 'mutuals' setting
+    // Mutual follow between A and B -> A is authorized under B's default 'followers' setting and counts as mutual
     await app.inject({ method: 'POST', url: '/api/social/follow/5-0602', headers: { cookie: cookieA } });
     await app.inject({ method: 'POST', url: '/api/social/follow/5-0601', headers: { cookie: cookieB } });
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   analyzeTimetable,
+  buildExamScheduleSummary,
   evaluateCourseExamStatus,
   isNoExamCourse,
   parseBitsHyderabadStudentEmail,
@@ -531,5 +532,136 @@ describe('Registration adjustment solver', () => {
     });
     expect(res.canPreserveAllRegistered).toBe(false);
     expect(res.plans).toHaveLength(0);
+  });
+});
+
+describe('Exam schedule summary builder', () => {
+  it('separates midsem and compre, sorts chronologically by date & time, excludes no-exam courses, and flags clashes', () => {
+    const map = makeFixtureCatalogue();
+    const earlierSameDay: CatalogueCourse = {
+      offeringId: 4,
+      courseId: 4,
+      code: 'ECON F211',
+      title: 'Principles of Economics',
+      computerCode: '1100',
+      lectureHours: 3,
+      practicalHours: 0,
+      units: 3,
+      examInfoComplete: true,
+      sections: [
+        {
+          id: 401,
+          offeringId: 4,
+          sectionCode: 'L1',
+          component: 'lecture',
+          instructors: ['Prof E'],
+          meetings: [{ day: 'tue', period: 2, room: 'F102' }],
+        },
+      ],
+      exams: [
+        {
+          id: 6,
+          offeringId: 4,
+          examType: 'midsemester',
+          sectionCode: 'L1',
+          rawNotation: '07/10 - 9.30 - 11.00AM',
+          examDate: '07/10',
+          startMinute: 570,
+          endMinute: 660,
+          slotLabel: '09:30-11:00',
+          parseOk: true,
+        },
+        {
+          id: 7,
+          offeringId: 4,
+          examType: 'comprehensive',
+          sectionCode: 'L1',
+          rawNotation: '09/12 FN',
+          examDate: '09/12',
+          startMinute: 540,
+          endMinute: 720,
+          slotLabel: 'FN',
+          parseOk: true,
+        },
+      ],
+    };
+    const noExamCourse: CatalogueCourse = {
+      offeringId: 5,
+      courseId: 5,
+      code: 'CS F266',
+      title: 'Study Project',
+      computerCode: '1199',
+      lectureHours: 0,
+      practicalHours: 0,
+      units: 3,
+      examInfoComplete: true,
+      examStatus: 'no_exam',
+      sections: [
+        {
+          id: 501,
+          offeringId: 5,
+          sectionCode: 'P1',
+          component: 'practical',
+          instructors: ['Prof P'],
+          meetings: [],
+        },
+      ],
+      exams: [],
+    };
+    map.set(4, earlierSameDay);
+    map.set(5, noExamCourse);
+
+    const selections: TimetableSelectionItem[] = [
+      { offeringId: 2, sectionId: 201, isRegistered: false }, // MATH F211: 08/10 9:30AM, 09/12 AN
+      { offeringId: 1, sectionId: 101, isRegistered: false }, // CS F212: 07/10 4:00PM (clashes midsem w/ BITS F240 L2), 08/12 FN
+      { offeringId: 4, sectionId: 401, isRegistered: false }, // ECON F211: 07/10 9:30AM, 09/12 FN
+      { offeringId: 3, sectionId: 302, isRegistered: false }, // BITS F240 L2: 07/10 4:00PM, missing compre
+      { offeringId: 5, sectionId: 501, isRegistered: false }, // CS F266 no_exam -> excluded
+    ];
+
+    const analysis = analyzeTimetable(selections, map);
+    expect(analysis.examClashes).toHaveLength(1);
+
+    const summary = buildExamScheduleSummary(selections, map, analysis);
+    expect(summary.includedCourseCount).toBe(4);
+
+    // Mid-semester chronological order: 07/10 9:30 AM (ECON F211), 07/10 4:00 PM (BITS F240, CS F212), 08/10 9:30 AM (MATH F211)
+    expect(summary.midsemester.map((e) => e.courseCode)).toEqual([
+      'ECON F211',
+      'BITS F240',
+      'CS F212',
+      'MATH F211',
+    ]);
+    expect(summary.midsemester[0]).toMatchObject({
+      courseTitle: 'Principles of Economics',
+      dateLabel: '07/10',
+      timeLabel: '9:30 AM – 11:00 AM',
+      hasClash: false,
+      isComplete: true,
+    });
+    expect(summary.midsemester[1].hasClash).toBe(true);
+    expect(summary.midsemester[2].hasClash).toBe(true);
+
+    // Comprehensive chronological order: 08/12 FN (CS F212), 09/12 FN (ECON F211), 09/12 AN (MATH F211), Missing (BITS F240)
+    expect(summary.comprehensive.map((e) => e.courseCode)).toEqual([
+      'CS F212',
+      'ECON F211',
+      'MATH F211',
+      'BITS F240',
+    ]);
+    expect(summary.comprehensive[0]).toMatchObject({
+      dateLabel: '08/12',
+      timeLabel: 'FN (9:00 AM – 12:00 PM)',
+      isComplete: true,
+    });
+    expect(summary.comprehensive[2]).toMatchObject({
+      dateLabel: '09/12',
+      timeLabel: 'AN (2:00 PM – 5:00 PM)',
+      isComplete: true,
+    });
+    expect(summary.comprehensive[3]).toMatchObject({
+      courseCode: 'BITS F240',
+      isComplete: false,
+    });
   });
 });

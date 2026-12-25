@@ -245,7 +245,7 @@ export function TimetableGrid({
   };
 
   return (
-    <div>
+    <div className="min-w-0 max-w-full">
       {/* Mobile Day-by-Day Agenda View */}
       <div className="md:hidden space-y-3">
         <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Weekday agenda">

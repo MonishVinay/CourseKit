@@ -352,3 +352,24 @@ export interface StudentSocialSummary {
   followersCount: number;
   followingCount: number;
 }
+
+export interface ExamScheduleEntry {
+  offeringId: number;
+  courseCode: string;
+  courseTitle: string;
+  examType: 'midsemester' | 'comprehensive';
+  sectionCode: string | null;
+  dateLabel: string;
+  timeLabel: string;
+  examDate: string | null;
+  startMinute: number | null;
+  endMinute: number | null;
+  isComplete: boolean;
+  hasClash: boolean;
+}
+
+export interface ExamScheduleSummary {
+  includedCourseCount: number;
+  midsemester: ExamScheduleEntry[];
+  comprehensive: ExamScheduleEntry[];
+}

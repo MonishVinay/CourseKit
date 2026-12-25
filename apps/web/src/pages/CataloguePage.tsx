@@ -10,9 +10,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Info,
   Search,
-  ShieldAlert,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -370,24 +368,6 @@ export function CataloguePage() {
                     Branch Alone (All Semesters)
                   </button>
                 </div>
-
-                <span
-                  className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full ${
-                    cdcData?.hasVerifiedBatchCurriculum
-                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                      : 'bg-amber-50 text-amber-800 border border-amber-200'
-                  }`}
-                >
-                  {cdcData?.hasVerifiedBatchCurriculum ? (
-                    <>
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Verified Curriculum
-                    </>
-                  ) : (
-                    <>
-                      <ShieldAlert className="w-3.5 h-3.5" /> Unverified Community Reference
-                    </>
-                  )}
-                </span>
               </div>
 
               <div className="grid sm:grid-cols-3 gap-3">
@@ -440,13 +420,6 @@ export function CataloguePage() {
                   </>
                 )}
               </div>
-
-              {cdcData?.notice && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-950 flex items-start gap-2">
-                  <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
-                  <span>{cdcData.notice}</span>
-                </div>
-              )}
             </div>
 
             {cdcLoading ? (
@@ -499,8 +472,7 @@ export function CataloguePage() {
                             <div className="text-[11px] text-zinc-500 mt-0.5">
                               {req.requirementType === 'alternative'
                                 ? 'Alternative requirement (either course satisfies)'
-                                : 'Single course requirement'}{' '}
-                              · {req.isVerified ? 'Verified' : 'Unverified community reference'}
+                                : 'Single course requirement'}
                             </div>
                           </div>
                           {req.options.some((o) => o.offeredInActiveSemester) ? (

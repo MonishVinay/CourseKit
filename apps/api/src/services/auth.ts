@@ -201,7 +201,7 @@ export async function upsertStudentFromVerifiedEmail(
   const inserted = await db.query<StudentRow>(
     `INSERT INTO students
        (id, email, google_sub, username, display_name, admission_batch, timetable_visibility, share_drafts, onboarding_completed)
-     VALUES ($1, $2, $3, $4, $5, $6, 'mutuals', FALSE, FALSE)
+     VALUES ($1, $2, $3, $4, $5, $6, 'followers', FALSE, FALSE)
      RETURNING id, email, username, display_name, admission_batch, degree_type,
                primary_branch_code, secondary_branch_code, effective_programme_code,
                current_semester, onboarding_completed, timetable_visibility, share_drafts`,

@@ -1,5 +1,5 @@
 import { SEMESTER_LABELS, type DegreeType, type SemesterLabel } from '@coursekit/shared';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -76,7 +76,6 @@ export function OnboardingPage() {
   };
 
   const primaryOptions = degreeType === 'single' ? singleProgrammes : mscProgrammes;
-  const selectedPrimary = primaryOptions.find((p) => p.code === primaryBranch);
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] py-10 px-4">
@@ -144,16 +143,10 @@ export function OnboardingPage() {
             >
               {primaryOptions.map((p) => (
                 <option key={p.code} value={p.code}>
-                  {p.code} — {p.name} {!p.isVerified ? '(Name unverified)' : ''}
+                  {p.code} — {p.name}
                 </option>
               ))}
             </select>
-            {selectedPrimary && !selectedPrimary.isVerified && (
-              <p className="text-xs text-amber-800 flex items-center gap-1.5 mt-1">
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                Programme title for {selectedPrimary.code} is unverified in the reference dataset.
-              </p>
-            )}
           </div>
 
           {degreeType === 'dual' && (
@@ -172,7 +165,7 @@ export function OnboardingPage() {
               >
                 {beProgrammes.map((p) => (
                   <option key={p.code} value={p.code}>
-                    {p.code} — {p.name} {!p.isVerified ? '(Name unverified)' : ''}
+                    {p.code} — {p.name}
                   </option>
                 ))}
               </select>

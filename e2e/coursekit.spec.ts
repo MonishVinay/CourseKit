@@ -33,14 +33,25 @@ test.describe('Coursekit End-to-End Flow', () => {
     await page.getByRole('button', { name: /Save & Enter Coursekit/i }).click();
     await expect(page).toHaveURL(/\/dashboard/);
     await expect(page.getByText('Welcome back')).toBeVisible();
+    await expect(page.getByText(/Community Reference \(Unverified\)/i)).toHaveCount(0);
+    await expect(page.getByText(/has not been verified/i)).toHaveCount(0);
+
+    // Verify new user defaults to Followers visibility and Main timetable only in Settings
+    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await expect(page).toHaveURL(/\/settings/);
+    await expect(page.getByRole('button', { name: /Followers.*Anyone who follows you/i })).toHaveClass(
+      /border-\[#3B5BDB\]/,
+    );
+    await expect(page.getByLabel(/Also share my timetable drafts/i)).not.toBeChecked();
 
     // Sign out and sign in as primary seeded user 5-9047
     await page.getByRole('button', { name: /Sign out/i }).click();
     await expect(page).toHaveURL(/\/login/);
     await page.getByRole('button', { name: /5-9047/i }).click();
     await expect(page).toHaveURL(/\/dashboard/);
+    await expect(page.getByText(/Community Reference \(Unverified\)/i)).toHaveCount(0);
 
-    // 2. Catalogue & CDC Explorer (no-exam vs incomplete exam badges + 2-2 CDCs)
+    // 2. Catalogue & CDC Explorer (no-exam vs incomplete exam badges + 2-2 CDCs without unverified banners)
     await page.getByRole('link', { name: 'Catalogue & CDCs' }).click();
     await expect(page).toHaveURL(/\/catalogue/);
     const catSearch = page.getByPlaceholder(/Search by course code/i);
@@ -51,7 +62,8 @@ test.describe('Coursekit End-to-End Flow', () => {
     await expect(page.getByText('Incomplete exam info', { exact: true }).first()).toBeVisible();
 
     await page.getByRole('button', { name: /Mandatory Courses/i }).click();
-    await expect(page.getByText('Unverified Community Reference', { exact: true })).toBeVisible();
+    await expect(page.getByText(/Unverified Community Reference/i)).toHaveCount(0);
+    await expect(page.getByText(/Unverified community reference/i)).toHaveCount(0);
     await expect(page.getByText('CS F211', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: /Branch Alone/i }).click();
     await expect(page.getByText('ECON F211', { exact: true })).toBeVisible();
@@ -63,9 +75,15 @@ test.describe('Coursekit End-to-End Flow', () => {
     await expect(page.locator('#draft-switcher')).toBeVisible();
     await expect(page.locator('#draft-switcher')).toContainText('2-2 CS Primary Plan');
 
-    // Verify Exam Schedule Summary includes Course Name column and titles
-    await expect(page.locator('table th', { hasText: 'Course Name' })).toBeVisible();
-    await expect(page.locator('table td', { hasText: 'DATA STRUCTURES & ALGO' })).toBeVisible();
+    // Verify separated Mid-Semester and Comprehensive Exam Schedule Summary sections with Course Name, Date, Time
+    const examSummary = page.getByTestId('exam-schedule-summary');
+    await expect(examSummary).toBeVisible();
+    await expect(examSummary.getByRole('heading', { name: 'Mid-Semester Exams' })).toBeVisible();
+    await expect(examSummary.getByRole('heading', { name: 'Comprehensive Exams' })).toBeVisible();
+    await expect(examSummary.locator('th', { hasText: 'Course Name' }).first()).toBeVisible();
+    await expect(examSummary.locator('th', { hasText: 'Date' }).first()).toBeVisible();
+    await expect(examSummary.locator('th', { hasText: 'Time' }).first()).toBeVisible();
+    await expect(examSummary.locator('td', { hasText: 'DATA STRUCTURES & ALGO' }).first()).toBeVisible();
 
     // Verify pre-selection clash indicator before adding a clashing section (CS F241 L2 clashes with L1 on Mon/Wed/Fri P8)
     await page.getByPlaceholder(/Code or title/i).fill('CS F241');
@@ -83,9 +101,26 @@ test.describe('Coursekit End-to-End Flow', () => {
     await friendBadge.hover();
     await expect(friendBadge.getByText(/Aarav/)).toBeVisible();
 
-    // Duplicate current draft
+    // Duplicate current draft and verify delete confirmation dialog (Cancel keeps, Delete removes)
     await page.getByRole('button', { name: 'Duplicate' }).click();
     await expect(page.locator('#draft-switcher')).toContainText('(Copy)');
+    const copiedName = await page.locator('#draft-switcher option:checked').innerText();
+    const cleanCopiedName = copiedName.replace(/\s*\(Main\)\s*$/, '').trim();
+
+    await page.getByRole('button', { name: 'Delete' }).click();
+    const deleteDialog = page.getByRole('dialog');
+    await expect(deleteDialog).toContainText(
+      `Are you sure you want to delete ${cleanCopiedName}? This action cannot be undone.`,
+    );
+    await deleteDialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(deleteDialog).toHaveCount(0);
+    await expect(page.locator('#draft-switcher')).toContainText('(Copy)');
+
+    await page.getByRole('button', { name: 'Delete' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('#draft-switcher')).not.toContainText('(Copy)');
 
     // 4. Registration Workspace
     await page.getByRole('link', { name: 'Registration' }).click();
@@ -168,6 +203,13 @@ test.describe('Coursekit End-to-End Flow', () => {
       expect(box!.x + box!.width).toBeLessThanOrEqual(width);
       await planLink.click();
       await expect(page).toHaveURL(/\/builder\?add=BITS/);
+
+      // Builder: ensure separated Exam Schedule Summary renders without document horizontal overflow
+      await expect(page.getByTestId('exam-schedule-summary')).toBeVisible();
+      const builderOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(builderOverflow).toBe(false);
     }
   });
 });

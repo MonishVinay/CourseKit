@@ -8,6 +8,8 @@ import {
   type CourseExamStatus,
   type DayCode,
   type ExamClash,
+  type ExamScheduleEntry,
+  type ExamScheduleSummary,
   type ExamSlot,
   type IncompleteExamWarning,
   type TimetableSelectionItem,
@@ -438,5 +440,153 @@ export function previewSectionClash(
     willClash: classClashes.length > 0 || examClashes.length > 0,
     classClashes,
     examClashes,
+  };
+}
+
+function formatClock12(totalMinutes: number): string {
+  const hour24 = Math.floor(totalMinutes / 60);
+  const minute = totalMinutes % 60;
+  const meridiem = hour24 >= 12 ? 'PM' : 'AM';
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${hour12}:${String(minute).padStart(2, '0')} ${meridiem}`;
+}
+
+function examDateSortValue(examDate: string | null): number {
+  if (!examDate) return Number.MAX_SAFE_INTEGER;
+  const [dayStr, monthStr] = examDate.split('/');
+  const day = Number.parseInt(dayStr ?? '', 10);
+  const month = Number.parseInt(monthStr ?? '', 10);
+  if (!Number.isFinite(day) || !Number.isFinite(month)) return Number.MAX_SAFE_INTEGER;
+  return month * 100 + day;
+}
+
+function formatExamTimeLabel(slot: ExamSlot): string {
+  if (slot.startMinute !== null && slot.endMinute !== null) {
+    const range = `${formatClock12(slot.startMinute)} – ${formatClock12(slot.endMinute)}`;
+    if (slot.slotLabel === 'FN' || slot.slotLabel === 'AN') {
+      return `${slot.slotLabel} (${range})`;
+    }
+    return range;
+  }
+  return slot.slotLabel ?? slot.rawNotation;
+}
+
+export function buildExamScheduleSummary(
+  selections: Pick<TimetableSelectionItem, 'offeringId' | 'sectionId'>[],
+  catalogueByOfferingId: ReadonlyMap<number, CatalogueCourse>,
+  existingAnalysis?: ClashAnalysis,
+): ExamScheduleSummary {
+  const analysis = existingAnalysis ?? analyzeTimetable(selections, catalogueByOfferingId);
+  const clashOfferingsByType: Record<'midsemester' | 'comprehensive', Set<number>> = {
+    midsemester: new Set<number>(),
+    comprehensive: new Set<number>(),
+  };
+  for (const clash of analysis.examClashes) {
+    for (const item of clash.items) {
+      clashOfferingsByType[clash.examType].add(item.offeringId);
+    }
+  }
+
+  const byCourse = new Map<number, { course: CatalogueCourse; sections: CatalogueSection[] }>();
+  for (const sel of selections) {
+    const course = catalogueByOfferingId.get(sel.offeringId);
+    if (!course) continue;
+    const section = course.sections.find((s) => s.id === sel.sectionId);
+    if (!section) continue;
+    let entry = byCourse.get(course.offeringId);
+    if (!entry) {
+      entry = { course, sections: [] };
+      byCourse.set(course.offeringId, entry);
+    }
+    if (!entry.sections.some((s) => s.id === section.id)) {
+      entry.sections.push(section);
+    }
+  }
+
+  const midsemester: ExamScheduleEntry[] = [];
+  const comprehensive: ExamScheduleEntry[] = [];
+  let includedCourseCount = 0;
+
+  for (const { course, sections } of byCourse.values()) {
+    if (getCourseExamStatus(course) === 'no_exam') {
+      continue;
+    }
+    includedCourseCount += 1;
+
+    for (const examType of ['midsemester', 'comprehensive'] as const) {
+      const target = examType === 'midsemester' ? midsemester : comprehensive;
+      const resolved = resolveCourseExamSlots(course, sections, examType);
+      const hasClash = clashOfferingsByType[examType].has(course.offeringId);
+
+      if (resolved.slots.length > 0) {
+        const seenKeys = new Set<string>();
+        for (const slot of resolved.slots) {
+          const key = `${slot.examDate ?? ''}|${slot.startMinute ?? ''}|${slot.endMinute ?? ''}|${slot.rawNotation}`;
+          if (seenKeys.has(key)) continue;
+          seenKeys.add(key);
+
+          const isComplete =
+            slot.parseOk &&
+            slot.examDate !== null &&
+            slot.startMinute !== null &&
+            slot.endMinute !== null;
+
+          target.push({
+            offeringId: course.offeringId,
+            courseCode: course.code,
+            courseTitle: course.title,
+            examType,
+            sectionCode: slot.sectionCode,
+            dateLabel: isComplete ? slot.examDate! : 'Unparsed',
+            timeLabel: isComplete
+              ? formatExamTimeLabel(slot)
+              : resolved.missingReason ?? slot.rawNotation,
+            examDate: slot.examDate,
+            startMinute: slot.startMinute,
+            endMinute: slot.endMinute,
+            isComplete,
+            hasClash,
+          });
+        }
+      } else {
+        target.push({
+          offeringId: course.offeringId,
+          courseCode: course.code,
+          courseTitle: course.title,
+          examType,
+          sectionCode: null,
+          dateLabel: resolved.missingReason?.startsWith('Select a lecture section')
+            ? 'Pending section'
+            : 'Missing',
+          timeLabel: resolved.missingReason ?? 'Missing / not listed',
+          examDate: null,
+          startMinute: null,
+          endMinute: null,
+          isComplete: false,
+          hasClash,
+        });
+      }
+    }
+  }
+
+  const compareEntries = (a: ExamScheduleEntry, b: ExamScheduleEntry): number => {
+    const dDiff = examDateSortValue(a.examDate) - examDateSortValue(b.examDate);
+    if (dDiff !== 0) return dDiff;
+    const sA = a.startMinute ?? Number.MAX_SAFE_INTEGER;
+    const sB = b.startMinute ?? Number.MAX_SAFE_INTEGER;
+    if (sA !== sB) return sA - sB;
+    const eA = a.endMinute ?? Number.MAX_SAFE_INTEGER;
+    const eB = b.endMinute ?? Number.MAX_SAFE_INTEGER;
+    if (eA !== eB) return eA - eB;
+    return a.courseCode.localeCompare(b.courseCode);
+  };
+
+  midsemester.sort(compareEntries);
+  comprehensive.sort(compareEntries);
+
+  return {
+    includedCourseCount,
+    midsemester,
+    comprehensive,
   };
 }

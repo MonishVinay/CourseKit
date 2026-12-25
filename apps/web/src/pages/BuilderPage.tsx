@@ -1,6 +1,7 @@
 import {
   MAX_TIMETABLE_COURSES,
   analyzeTimetable,
+  buildExamScheduleSummary,
   getCourseExamStatus,
   previewSectionClash,
   type CatalogueCourse,
@@ -78,6 +79,13 @@ export function BuilderPage() {
     nextSelections: { offeringId: number; sectionId: number }[];
   } | null>(null);
 
+  // Timetable deletion confirmation modal
+  const [pendingDeleteTimetable, setPendingDeleteTimetable] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [deletingTimetable, setDeletingTimetable] = useState(false);
+
   const loadTimetables = useCallback(async (preferredId?: string) => {
     const [listRes, recRes, presRes] = await Promise.all([
       api.listTimetables(),
@@ -126,6 +134,11 @@ export function BuilderPage() {
     if (!detail) return null;
     return analyzeTimetable(detail.selections, byOfferingId);
   }, [detail, byOfferingId]);
+
+  const examSummary = useMemo(() => {
+    if (!detail) return null;
+    return buildExamScheduleSummary(detail.selections, byOfferingId, analysis ?? undefined);
+  }, [detail, byOfferingId, analysis]);
 
   const mandatoryCourseCodes = useMemo(() => {
     const set = new Set<string>();
@@ -371,14 +384,33 @@ export function BuilderPage() {
     await loadTimetables(detail.id);
   };
 
-  const handleDeleteDraft = async () => {
+  const handleRequestDeleteDraft = () => {
     if (!detail) return;
     if (summaries.length <= 1) {
       setErrorMsg('Keep at least one timetable draft.');
       return;
     }
-    await api.deleteTimetable(detail.id);
-    await loadTimetables();
+    setPendingDeleteTimetable({ id: detail.id, name: detail.name });
+  };
+
+  const handleConfirmDeleteDraft = async () => {
+    if (!pendingDeleteTimetable) return;
+    if (summaries.length <= 1) {
+      setPendingDeleteTimetable(null);
+      setErrorMsg('Keep at least one timetable draft.');
+      return;
+    }
+    setDeletingTimetable(true);
+    setErrorMsg(null);
+    try {
+      await api.deleteTimetable(pendingDeleteTimetable.id);
+      setPendingDeleteTimetable(null);
+      await loadTimetables();
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : 'Failed to delete timetable.');
+    } finally {
+      setDeletingTimetable(false);
+    }
   };
 
   const filteredCourses = useMemo(() => {
@@ -457,14 +489,14 @@ export function BuilderPage() {
     <AppShell wide>
       <div className="space-y-4">
         {/* Chrono-style Compact Studio Top Bar */}
-        <div className="rounded-2xl border border-stone-200 bg-white px-4 py-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3 shadow-2xs">
-          <div className="flex flex-wrap items-center gap-2.5">
+        <div className="rounded-2xl border border-stone-200 bg-white px-4 py-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3 shadow-2xs min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
             <select
               id="draft-switcher"
               value={activeId ?? ''}
               onChange={(e) => void switchTimetable(e.target.value)}
               aria-label="Active timetable draft"
-              className="rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-sm font-bold text-zinc-900 focus:outline-none focus:ring-2 focus:ring-[#3B5BDB]"
+              className="max-w-full min-w-0 rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-sm font-bold text-zinc-900 focus:outline-none focus:ring-2 focus:ring-[#3B5BDB]"
             >
               {summaries.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -565,7 +597,7 @@ export function BuilderPage() {
             )}
             <button
               type="button"
-              onClick={() => void handleDeleteDraft()}
+              onClick={handleRequestDeleteDraft}
               disabled={summaries.length <= 1}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold cursor-pointer disabled:opacity-40"
             >
@@ -637,8 +669,8 @@ export function BuilderPage() {
             <div className="flex items-start gap-2.5 text-sm text-amber-950">
               <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
               <div>
-                <strong>{pendingRemoval.courseCode}</strong> is listed as a mandatory course (CDC
-                reference) for your academic profile. Remove it from this timetable anyway?
+                <strong>{pendingRemoval.courseCode}</strong> is listed as a mandatory course (CDC)
+                for your academic profile. Remove it from this timetable anyway?
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -665,15 +697,15 @@ export function BuilderPage() {
         )}
 
         {/* Chrono-Style 2-Pane Split Studio */}
-        <div className="flex flex-col lg:flex-row gap-5 items-start">
+        <div className="flex flex-col lg:flex-row gap-5 items-start min-w-0">
           {/* Left Studio Drawer */}
-          <aside className="w-full lg:w-[410px] shrink-0 rounded-2xl border border-stone-200 bg-white shadow-2xs overflow-hidden lg:sticky lg:top-18">
+          <aside className="w-full max-w-full lg:w-[410px] shrink-0 rounded-2xl border border-stone-200 bg-white shadow-2xs overflow-hidden lg:sticky lg:top-18">
             {/* Segmented Drawer Tabs */}
             <div className="grid grid-cols-3 border-b border-stone-200 bg-stone-50/70 p-1 gap-1">
               <button
                 type="button"
                 onClick={() => setDrawerTab('courses')}
-                className={`py-2 px-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                className={`py-2 px-1 sm:px-2 rounded-xl text-[11px] sm:text-xs font-bold transition-colors cursor-pointer ${
                   drawerTab === 'courses'
                     ? 'bg-white text-[#3B5BDB] shadow-2xs border border-stone-200'
                     : 'text-zinc-600 hover:text-zinc-900'
@@ -684,7 +716,7 @@ export function BuilderPage() {
               <button
                 type="button"
                 onClick={() => setDrawerTab('selected')}
-                className={`py-2 px-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                className={`py-2 px-1 sm:px-2 rounded-xl text-[11px] sm:text-xs font-bold transition-colors cursor-pointer ${
                   drawerTab === 'selected'
                     ? 'bg-white text-[#3B5BDB] shadow-2xs border border-stone-200'
                     : 'text-zinc-600 hover:text-zinc-900'
@@ -695,7 +727,7 @@ export function BuilderPage() {
               <button
                 type="button"
                 onClick={() => setDrawerTab('extras')}
-                className={`py-2 px-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                className={`py-2 px-1 sm:px-2 rounded-xl text-[11px] sm:text-xs font-bold transition-colors cursor-pointer ${
                   drawerTab === 'extras'
                     ? 'bg-white text-[#3B5BDB] shadow-2xs border border-stone-200'
                     : 'text-zinc-600 hover:text-zinc-900'
@@ -707,8 +739,8 @@ export function BuilderPage() {
 
             {drawerTab === 'courses' && (
               <div className="p-3.5 space-y-3">
-                <div className="flex gap-2">
-                  <div className="relative flex-1">
+                <div className="flex gap-2 min-w-0">
+                  <div className="relative flex-1 min-w-0">
                     <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
@@ -1070,7 +1102,7 @@ export function BuilderPage() {
                 <div className="space-y-2">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-900">
                     <BookOpen className="w-3.5 h-3.5 text-[#3B5BDB]" />
-                    Recommended CDCs (Reference)
+                    Recommended CDCs
                   </div>
                   {recommendations && recommendations.requirements.length > 0 ? (
                     <div className="space-y-1.5">
@@ -1188,7 +1220,7 @@ export function BuilderPage() {
           </aside>
 
           {/* Right Main Timetable Canvas */}
-          <section className="flex-1 min-w-0 space-y-4 w-full">
+          <section className="flex-1 min-w-0 space-y-4 w-full max-w-full">
             {analysis && <ClashSummaryPanel analysis={analysis} />}
 
             {semester && detail && analysis ? (
@@ -1208,78 +1240,141 @@ export function BuilderPage() {
               </div>
             )}
 
-            {/* Selected Courses Exam Schedule Strip */}
-            {selectedCoursesGrouped.length > 0 && (
-              <div className="rounded-2xl border border-stone-200 bg-white p-4 space-y-2.5">
-                <h2 className="font-bold text-xs uppercase tracking-wider text-zinc-600 flex items-center gap-1.5">
-                  <CalendarDays className="w-3.5 h-3.5 text-[#3B5BDB]" />
-                  Exam Schedule Summary ({selectedCoursesGrouped.length} courses)
-                </h2>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs">
-                    <thead>
-                      <tr className="border-b border-stone-200 text-left text-zinc-500">
-                        <th className="py-1.5 pr-3">Course</th>
-                        <th className="py-1.5 pr-3">Course Name</th>
-                        <th className="py-1.5 pr-3">Units</th>
-                        <th className="py-1.5 pr-3">Mid-Semester</th>
-                        <th className="py-1.5">Comprehensive</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-stone-100">
-                      {selectedCoursesGrouped.map(({ course, sectionIds }) => {
-                        const selectedLecCodes = course.sections
-                          .filter((s) => sectionIds.has(s.id) && s.component === 'lecture')
-                          .map((s) => s.sectionCode);
-                        const isNoExam = getCourseExamStatus(course) === 'no_exam';
-                        const matchExams = (type: 'midsemester' | 'comprehensive') => {
-                          const all = course.exams.filter((e) => e.examType === type);
-                          if (all.length === 0) {
-                            return isNoExam ? 'No exam' : 'Missing / not listed';
-                          }
-                          if (selectedLecCodes.length > 0) {
-                            const matched = all.filter(
-                              (e) =>
-                                e.sectionCode === null ||
-                                selectedLecCodes.includes(e.sectionCode),
-                            );
-                            if (matched.length === 0) {
-                              return `Missing for ${selectedLecCodes.join(', ')}`;
-                            }
-                            return matched.map((e) => e.rawNotation).join(', ');
-                          }
-                          return all.map((e) => `${e.sectionCode ?? ''} ${e.rawNotation}`).join(', ');
-                        };
+            {/* Selected Courses Exam Schedule Summary */}
+            {examSummary && examSummary.includedCourseCount > 0 && (
+              <div
+                data-testid="exam-schedule-summary"
+                className="rounded-2xl border border-stone-200 bg-white p-3 sm:p-4 space-y-4 min-w-0 max-w-full overflow-hidden"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-bold text-xs uppercase tracking-wider text-zinc-600 flex items-center gap-1.5">
+                    <CalendarDays className="w-3.5 h-3.5 text-[#3B5BDB]" />
+                    Exam Schedule Summary ({examSummary.includedCourseCount}{' '}
+                    {examSummary.includedCourseCount === 1 ? 'course' : 'courses'})
+                  </h2>
+                  <span className="text-[11px] text-zinc-500">
+                    Sorted chronologically · Excludes no-exam courses
+                  </span>
+                </div>
 
-                        return (
-                          <tr key={course.offeringId}>
-                            <td className="py-1.5 pr-3 font-mono-code font-bold text-zinc-900 whitespace-nowrap">
-                              {course.code}
-                            </td>
-                            <td className="py-1.5 pr-3 text-zinc-700">
-                              {course.title}
-                            </td>
-                            <td className="py-1.5 pr-3 font-mono-code text-zinc-600 whitespace-nowrap">
-                              {course.units === 0 && (course.creditHours ?? 0) > 0
-                                ? `${course.creditHours} CH`
-                                : course.units}
-                            </td>
-                            <td className="py-1.5 pr-3 font-mono-code text-zinc-700">
-                              {matchExams('midsemester')}
-                            </td>
-                            <td className="py-1.5 font-mono-code text-zinc-700">
-                              {matchExams('comprehensive')}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                <div className="grid xl:grid-cols-2 gap-4 min-w-0">
+                  {(
+                    [
+                      {
+                        key: 'midsemester',
+                        title: 'Mid-Semester Exams',
+                        entries: examSummary.midsemester,
+                      },
+                      {
+                        key: 'comprehensive',
+                        title: 'Comprehensive Exams',
+                        entries: examSummary.comprehensive,
+                      },
+                    ] as const
+                  ).map((section) => (
+                    <section
+                      key={section.key}
+                      aria-label={section.title}
+                      className="rounded-xl border border-stone-200 bg-stone-50/50 p-3 space-y-2.5 min-w-0 max-w-full overflow-hidden"
+                    >
+                      <h3 className="text-xs font-bold text-zinc-800">{section.title}</h3>
+                      <div className="overflow-x-auto max-w-full">
+                        <table className="w-full text-xs">
+                          <thead>
+                            <tr className="border-b border-stone-200 text-left text-zinc-500">
+                              <th className="py-1.5 pr-2.5">Course</th>
+                              <th className="py-1.5 pr-2.5">Course Name</th>
+                              <th className="py-1.5 pr-2.5 whitespace-nowrap">Date</th>
+                              <th className="py-1.5 whitespace-nowrap">Time</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-stone-100">
+                            {section.entries.map((entry, idx) => (
+                              <tr
+                                key={`${section.key}-${entry.offeringId}-${entry.sectionCode ?? idx}`}
+                                className={entry.hasClash ? 'bg-rose-50/70' : undefined}
+                              >
+                                <td className="py-1.5 pr-2.5 font-mono-code font-bold text-zinc-900 whitespace-nowrap align-top">
+                                  {entry.courseCode}
+                                  {entry.hasClash && (
+                                    <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-sans font-semibold bg-rose-100 text-rose-800">
+                                      Clash
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-1.5 pr-2.5 text-zinc-700 align-top">
+                                  {entry.courseTitle}
+                                </td>
+                                <td
+                                  className={`py-1.5 pr-2.5 font-mono-code whitespace-nowrap align-top ${
+                                    entry.isComplete ? 'text-zinc-800' : 'text-amber-700'
+                                  }`}
+                                >
+                                  {entry.dateLabel}
+                                </td>
+                                <td
+                                  className={`py-1.5 font-mono-code align-top ${
+                                    entry.isComplete ? 'text-zinc-700' : 'text-amber-700'
+                                  }`}
+                                >
+                                  {entry.timeLabel}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+                  ))}
                 </div>
               </div>
             )}
           </section>
         </div>
+
+        {pendingDeleteTimetable && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="delete-timetable-title"
+              className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-5 shadow-xl space-y-4"
+            >
+              <div className="flex items-start gap-3">
+                <div className="p-2 rounded-xl bg-rose-50 text-rose-600 shrink-0">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <h2 id="delete-timetable-title" className="text-base font-bold text-zinc-900">
+                    Delete timetable
+                  </h2>
+                  <p className="text-sm text-zinc-600">
+                    Are you sure you want to delete {pendingDeleteTimetable.name}? This action
+                    cannot be undone.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setPendingDeleteTimetable(null)}
+                  disabled={deletingTimetable}
+                  className="px-3.5 py-2 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-xs font-semibold text-zinc-800 cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleConfirmDeleteDraft()}
+                  disabled={deletingTimetable}
+                  className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {deletingTimetable ? 'Deleting...' : 'Delete'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </AppShell>
   );

@@ -127,6 +127,9 @@ export async function buildApp(options: {
       if (request.url.startsWith('/api/')) {
         return reply.status(404).send({ error: 'NOT_FOUND', message: 'API route not found.' });
       }
+      if (request.url.startsWith('/assets/')) {
+        return reply.status(404).send({ error: 'NOT_FOUND', message: 'Static asset not found.' });
+      }
       return reply.sendFile('index.html');
     });
   }

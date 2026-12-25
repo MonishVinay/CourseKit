@@ -84,6 +84,13 @@ describe('Coursekit API Integration, Privacy, and Registration Tests', () => {
     });
     expect(res.statusCode).toBe(404);
 
+    // Missing hashed frontend assets must return 404 rather than HTML SPA fallback
+    const missingAssetRes = await prodApp.inject({
+      method: 'GET',
+      url: '/assets/nonexistent-stale-hash.js',
+    });
+    expect(missingAssetRes.statusCode).toBe(404);
+
     await prodApp.close();
   });
 

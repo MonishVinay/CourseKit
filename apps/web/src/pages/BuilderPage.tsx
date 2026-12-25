@@ -26,6 +26,7 @@ import {
   Search,
   Star,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -35,6 +36,7 @@ import { FriendPresenceBadge } from '../components/FriendPresenceBadge';
 import { TimetableGrid, type PreviewGridSection } from '../components/TimetableGrid';
 import { useCatalogue } from '../context/CatalogueContext';
 import { api, ApiError, type MandatoryDiscoveryResponse } from '../lib/api';
+import { filterBuilderSidebarCourses } from '../lib/builderCourses';
 import { buildCourseColorMap } from '../lib/colors';
 
 type DrawerTab = 'courses' | 'selected' | 'extras';
@@ -117,6 +119,7 @@ export function BuilderPage() {
     if (addCode) {
       const found = byCourseCode.get(addCode);
       if (found) {
+        setSearch(addCode);
         setDrawerTab('courses');
         setExpandedOfferingId(found.offeringId);
       }
@@ -413,22 +416,26 @@ export function BuilderPage() {
     }
   };
 
-  const filteredCourses = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const list = courses.filter((c) => {
-      if (deptFilter !== 'ALL' && !c.code.startsWith(`${deptFilter} `)) return false;
-      if (!q) return true;
-      return c.code.toLowerCase().includes(q) || c.title.toLowerCase().includes(q);
-    });
-    if (!q) {
-      return [...list].sort((a, b) => {
-        const am = mandatoryCourseCodes.has(a.code) ? 0 : 1;
-        const bm = mandatoryCourseCodes.has(b.code) ? 0 : 1;
-        return am !== bm ? am - bm : a.code.localeCompare(b.code);
-      });
-    }
-    return list;
-  }, [courses, search, deptFilter, mandatoryCourseCodes]);
+  const sidebarCourseResult = useMemo(
+    () =>
+      filterBuilderSidebarCourses({
+        courses,
+        byOfferingId,
+        selections: detail?.selections ?? [],
+        extras: detail?.extras ?? [],
+        search,
+        deptFilter,
+      }),
+    [courses, byOfferingId, detail?.selections, detail?.extras, search, deptFilter],
+  );
+
+  const visibleSidebarCourses = useMemo(
+    () =>
+      sidebarCourseResult.isSearching
+        ? sidebarCourseResult.items.slice(0, 60)
+        : sidebarCourseResult.items,
+    [sidebarCourseResult],
+  );
 
   const formatSectionSchedule = (sec: CatalogueCourse['sections'][number]) => {
     const map = new Map<string, number[]>();
@@ -747,8 +754,20 @@ export function BuilderPage() {
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       placeholder="Code or title (e.g. CS F212)..."
-                      className="w-full rounded-xl border border-stone-300 pl-8 pr-2.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#3B5BDB]"
+                      className={`w-full rounded-xl border border-stone-300 pl-8 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#3B5BDB] ${
+                        search ? 'pr-7' : 'pr-2.5'
+                      }`}
                     />
+                    {search && (
+                      <button
+                        type="button"
+                        onClick={() => setSearch('')}
+                        aria-label="Clear course search"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                   <select
                     value={deptFilter}
@@ -777,84 +796,136 @@ export function BuilderPage() {
                   </label>
                 </div>
 
-                <div className="max-h-[580px] overflow-y-auto space-y-2 pr-1">
-                  {filteredCourses.slice(0, 60).map((course) => {
-                    const isExpanded = expandedOfferingId === course.offeringId;
-                    const isInTimetable = selectedOfferingIds.has(course.offeringId);
-                    const isMandatory = mandatoryCourseCodes.has(course.code);
-
-                    return (
+                <div className="max-h-[580px] overflow-y-auto space-y-2 pr-1" data-testid="builder-course-list">
+                  {visibleSidebarCourses.length === 0 ? (
+                    !sidebarCourseResult.isSearching && !sidebarCourseResult.hasAnyDraftCourses ? (
                       <div
-                        key={course.offeringId}
-                        className={`rounded-xl border transition-colors ${
-                          isInTimetable
-                            ? 'border-indigo-300 bg-indigo-50/30'
-                            : 'border-stone-200 bg-white'
-                        }`}
+                        data-testid="builder-courses-empty"
+                        className="rounded-xl border border-dashed border-stone-200 p-6 text-center space-y-1.5 text-xs text-zinc-500"
                       >
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedOfferingId(isExpanded ? null : course.offeringId)
-                          }
-                          className="w-full px-3 py-2.5 text-left flex items-start justify-between gap-2 cursor-pointer"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-mono-code font-bold text-xs text-zinc-900">
-                                {course.code}
-                              </span>
-                              {isMandatory && (
-                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900">
-                                  CDC
-                                </span>
-                              )}
-                              {isInTimetable && (
-                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#3B5BDB] text-white">
-                                  In Plan
-                                </span>
-                              )}
-                              <FriendPresenceBadge
-                                presence={presence.byOffering[course.offeringId]}
-                                compact
-                              />
-                            </div>
-                            <div className="text-xs text-zinc-600 truncate mt-0.5">
-                              {course.title}
-                            </div>
-                          </div>
-                          <span className="text-[11px] font-mono-code text-zinc-500 shrink-0">
-                            {course.units === 0 && (course.creditHours ?? 0) > 0
-                              ? `${course.creditHours}ch`
-                              : `${course.units}u`}
-                          </span>
-                        </button>
+                        <div className="font-semibold text-zinc-700">
+                          No courses selected or added as extras yet
+                        </div>
+                        <p>
+                          Search the semester catalogue above by course code or title to add
+                          sections or save extras.
+                        </p>
+                      </div>
+                    ) : (
+                      <div
+                        data-testid="builder-courses-no-results"
+                        className="rounded-xl border border-dashed border-stone-200 p-6 text-center space-y-2 text-xs text-zinc-500"
+                      >
+                        <div>No matching courses found.</div>
+                        {(search.trim() || deptFilter !== 'ALL') && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSearch('');
+                              setDeptFilter('ALL');
+                            }}
+                            className="text-[#3B5BDB] font-semibold hover:underline cursor-pointer"
+                          >
+                            Reset search &amp; filter
+                          </button>
+                        )}
+                      </div>
+                    )
+                  ) : (
+                    visibleSidebarCourses.map(({ course, isSelected, isExtra, extraPosition }) => {
+                      const isExpanded = expandedOfferingId === course.offeringId;
+                      const isMandatory = mandatoryCourseCodes.has(course.code);
 
-                        {isExpanded && (
-                          <div className="border-t border-stone-200 px-3 py-2.5 space-y-2.5 bg-white rounded-b-xl">
-                            <div className="flex items-center justify-between text-[11px]">
-                              {(() => {
-                                const examStatus = getCourseExamStatus(course);
-                                if (examStatus === 'complete') {
-                                  return <span className="text-zinc-500">Midsem &amp; Compre listed</span>;
-                                }
-                                if (examStatus === 'no_exam') {
-                                  return <span className="text-zinc-500">No exam for this course</span>;
-                                }
-                                return (
-                                  <span className="text-amber-700 font-medium">
-                                    Incomplete exam info
+                      return (
+                        <div
+                          key={course.offeringId}
+                          data-testid={`builder-course-card-${course.offeringId}`}
+                          className={`rounded-xl border transition-colors ${
+                            isSelected
+                              ? 'border-indigo-300 bg-indigo-50/30'
+                              : isExtra
+                                ? 'border-violet-300 bg-violet-50/30'
+                                : 'border-stone-200 bg-white'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedOfferingId(isExpanded ? null : course.offeringId)
+                            }
+                            className="w-full px-3 py-2.5 text-left flex items-start justify-between gap-2 cursor-pointer"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-mono-code font-bold text-xs text-zinc-900">
+                                  {course.code}
+                                </span>
+                                {isMandatory && (
+                                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900">
+                                    CDC
                                   </span>
-                                );
-                              })()}
-                              <button
-                                type="button"
-                                onClick={() => void handleAddExtra(course)}
-                                className="inline-flex items-center gap-1 text-[#3B5BDB] font-semibold hover:underline cursor-pointer"
-                              >
-                                <ListPlus className="w-3.5 h-3.5" /> Add to Extras
-                              </button>
+                                )}
+                                {isSelected && (
+                                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#3B5BDB] text-white">
+                                    In Plan
+                                  </span>
+                                )}
+                                {isExtra && (
+                                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-violet-100 text-violet-900">
+                                    Extra #{extraPosition}
+                                  </span>
+                                )}
+                                <FriendPresenceBadge
+                                  presence={presence.byOffering[course.offeringId]}
+                                  compact
+                                />
+                              </div>
+                              <div className="text-xs text-zinc-600 truncate mt-0.5">
+                                {course.title}
+                              </div>
                             </div>
+                            <span className="text-[11px] font-mono-code text-zinc-500 shrink-0">
+                              {course.units === 0 && (course.creditHours ?? 0) > 0
+                                ? `${course.creditHours}ch`
+                                : `${course.units}u`}
+                            </span>
+                          </button>
+
+                          {isExpanded && (
+                            <div className="border-t border-stone-200 px-3 py-2.5 space-y-2.5 bg-white rounded-b-xl">
+                              <div className="flex items-center justify-between text-[11px]">
+                                {(() => {
+                                  const examStatus = getCourseExamStatus(course);
+                                  if (examStatus === 'complete') {
+                                    return <span className="text-zinc-500">Midsem &amp; Compre listed</span>;
+                                  }
+                                  if (examStatus === 'no_exam') {
+                                    return <span className="text-zinc-500">No exam for this course</span>;
+                                  }
+                                  return (
+                                    <span className="text-amber-700 font-medium">
+                                      Incomplete exam info
+                                    </span>
+                                  );
+                                })()}
+                                {isExtra ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleRemoveExtra(course.offeringId)}
+                                    className="inline-flex items-center gap-1 text-rose-600 font-semibold hover:underline cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" /> Remove Extra
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleAddExtra(course)}
+                                    className="inline-flex items-center gap-1 text-[#3B5BDB] font-semibold hover:underline cursor-pointer"
+                                  >
+                                    <ListPlus className="w-3.5 h-3.5" /> Add to Extras
+                                  </button>
+                                )}
+                              </div>
 
                             {course.sections.length === 0 ? (
                               <p className="text-[11px] text-zinc-500 italic">
@@ -953,8 +1024,9 @@ export function BuilderPage() {
                           </div>
                         )}
                       </div>
-                    );
-                  })}
+                      );
+                    })
+                  )}
                 </div>
               </div>
             )}

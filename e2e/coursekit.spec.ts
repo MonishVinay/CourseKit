@@ -85,8 +85,65 @@ test.describe('Coursekit End-to-End Flow', () => {
     await expect(examSummary.locator('th', { hasText: 'Time' }).first()).toBeVisible();
     await expect(examSummary.locator('td', { hasText: 'DATA STRUCTURES & ALGO' }).first()).toBeVisible();
 
+    // Verify default sidebar lists ONLY selected and extra courses (no unrelated catalogue or unselected CDCs)
+    const courseList = page.getByTestId('builder-course-list');
+    await expect(courseList.getByText('CS F211', { exact: true })).toBeVisible();
+    await expect(courseList.getByText('BITS F225', { exact: true })).toBeVisible();
+    await expect(courseList.getByText('MGTS F211', { exact: true })).toBeVisible();
+    await expect(courseList.getByText('Extra #1', { exact: true })).toBeVisible();
+    await expect(courseList.getByText('BIO U101', { exact: true })).toHaveCount(0);
+    await expect(courseList.getByText('CS F213', { exact: true })).toHaveCount(0);
+    await expect(courseList.getByText('ECON F211', { exact: true })).toHaveCount(0);
+
+    // Search full catalogue by code and title, then clear search to return to draft courses
+    const builderSearch = page.getByPlaceholder(/Code or title/i);
+    await builderSearch.fill('BIO U101');
+    await expect(courseList.getByText('BIO U101', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Clear course search' }).click();
+    await expect(courseList.getByText('BIO U101', { exact: true })).toHaveCount(0);
+    await expect(courseList.getByText('CS F211', { exact: true })).toBeVisible();
+
+    // Add ECON F211 as extra + section, verify no duplicate cards and immediate updates on add/remove
+    await builderSearch.fill('ECON F211');
+    await courseList.getByRole('button', { name: /ECON F211/i }).first().click();
+    await courseList.getByRole('button', { name: 'Add to Extras' }).click();
+    await page.getByRole('button', { name: 'Clear course search' }).click();
+    await expect(courseList.getByText('ECON F211', { exact: true })).toHaveCount(1);
+    await expect(courseList.getByText('Extra #2', { exact: true })).toBeVisible();
+
+    const econCard = courseList.locator('[data-testid^="builder-course-card-"]', {
+      hasText: 'ECON F211',
+    });
+    const econFirstCheckbox = econCard.locator('input[type="checkbox"]').first();
+    await econFirstCheckbox.click();
+    await expect(econFirstCheckbox).toBeChecked();
+    await expect(courseList.getByText('ECON F211', { exact: true })).toHaveCount(1);
+    await expect(econCard.getByText('In Plan', { exact: true })).toBeVisible();
+    await econFirstCheckbox.click();
+    await expect(econFirstCheckbox).not.toBeChecked();
+    await econCard.getByRole('button', { name: 'Remove Extra' }).click();
+    await expect(courseList.getByText('ECON F211', { exact: true })).toHaveCount(0);
+
+    // Switch drafts -> sidebar reflects target draft's courses & shows empty state on new empty draft
+    const switcher = page.locator('#draft-switcher');
+    const altOptionValue = await switcher
+      .locator('option', { hasText: 'Alternative Sections Backup' })
+      .getAttribute('value');
+    await switcher.selectOption(altOptionValue!);
+    await expect(courseList.getByText('CS F211', { exact: true })).toBeVisible();
+    await expect(courseList.getByText('MGTS F211', { exact: true })).toHaveCount(0);
+    await expect(courseList.getByText('BITS F225', { exact: true })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'New Draft' }).click();
+    await page.getByPlaceholder(/New draft name/i).fill('Empty Draft Check');
+    await page.getByRole('button', { name: 'Create Draft' }).click();
+    await expect(page.getByTestId('builder-courses-empty')).toBeVisible();
+    await page.getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+    await expect(switcher).toContainText('2-2 CS Primary Plan');
+
     // Verify pre-selection clash indicator before adding a clashing section (CS F241 L2 clashes with L1 on Mon/Wed/Fri P8)
-    await page.getByPlaceholder(/Code or title/i).fill('CS F241');
+    await builderSearch.fill('CS F241');
     await page.getByRole('button', { name: /CS F241/i }).first().click();
     await expect(page.getByText(/Class clash: CS F241 L1/i).first()).toBeVisible();
 

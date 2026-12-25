@@ -84,7 +84,7 @@ node -e "console.log('ADMIN_IMPORT_KEY=' + require('crypto').randomBytes(24).toS
 | `ADMIN_IMPORT_KEY` | `<random secret>` | Protects `POST /api/admin/import-catalogue` |
 | `RATE_LIMIT_MAX` | `300` | Requests per minute per IP |
 
-4. Deploy the service. On boot, `apps/api/dist/index.js` automatically runs SQL migrations (`001_init.sql`, `002_display_name.sql`, `003_credit_hours.sql`).
+4. Deploy the service. On boot, `apps/api/dist/index.js` automatically runs SQL migrations (`001_init.sql` through `005_default_visibility_followers.sql`).
 5. Confirm `https://YOUR-DOMAIN/api/health` returns:
    ```json
    {"status":"ok","env":"production"}
@@ -97,7 +97,9 @@ node -e "console.log('ADMIN_IMPORT_KEY=' + require('crypto').randomBytes(24).toS
 
 ## Step 5: Seed Curriculum & Import the Semester Catalogue
 
-After the database tables are migrated, load the branch definitions (`data/seed/branches.json`), mandatory CDC data (`data/seed/CDCs.json`), and the Semester 2 course catalogue (`data/seed/2026-27-semester-2.json`).
+After the database tables are migrated, load the branch definitions (`data/seed/branches.json`), mandatory CDC data (`data/seed/CDCs.json` for `2-2`/`3-2`/`4-2` and other semesters, plus `data/seed/NewCDCs.json` automatically applied for `1-2`), and the Semester 2 course catalogue (`data/seed/2026-27-semester-2.json`).
+
+Re-running `npm run import:curriculum` only updates `programmes`, `curriculum_versions`, `programme_requirements`, and `programme_requirement_options` inside a single transaction—it **does not modify or delete existing student profiles, timetables, or registered sections**.
 
 Run these from your local machine against the production `DATABASE_URL` (replace `<YOUR_POSTGRES_URL>`):
 
@@ -118,7 +120,7 @@ DATABASE_URL="<YOUR_POSTGRES_URL>" npm run import:catalogue -- data/seed/2026-27
 ```
 
 Expected output:
-- `Curriculum imported: 56 programmes, 1751 requirement entries.`
+- `Curriculum imported: 56 programmes, 1780 requirement entries (with NewCDCs.json for 1-2).`
 - `Catalogue imported: semester=2026-27-S2 (id=1), courses=405, sections=1021`
 
 *(Do **not** run `npm run seed` against production.)*

@@ -86,12 +86,32 @@ export async function importCurriculumFromFiles(
   db: DbPool,
   branchesPath: string,
   cdcsPath: string,
+  newCdcsPath?: string,
 ): Promise<{ programmesCount: number; requirementsCount: number }> {
   const branchesRaw = JSON.parse(fs.readFileSync(branchesPath, 'utf8'));
   const cdcsRaw = JSON.parse(fs.readFileSync(cdcsPath, 'utf8'));
 
   const branches = BranchesSchema.parse(branchesRaw);
   const cdcs = CdcsSchema.parse(cdcsRaw);
+  const newCdcs = newCdcsPath
+    ? CdcsSchema.parse(JSON.parse(fs.readFileSync(newCdcsPath, 'utf8')))
+    : null;
+
+  // Merge: use NewCDCs.json for 1-2 (new U/SW E curriculum), keep CDCs.json for 2-2, 3-2, 4-2 (and other semesters)
+  const mergedCdcs: Record<string, Record<string, string[]>> = {};
+  for (const [progCode, semesters] of Object.entries(cdcs)) {
+    mergedCdcs[progCode] = { ...semesters };
+  }
+  if (newCdcs) {
+    for (const [progCode, semesters] of Object.entries(newCdcs)) {
+      if (semesters['1-2']) {
+        mergedCdcs[progCode] = {
+          ...(mergedCdcs[progCode] ?? {}),
+          '1-2': semesters['1-2'],
+        };
+      }
+    }
+  }
 
   let programmesCount = 0;
   let requirementsCount = 0;
@@ -166,7 +186,9 @@ export async function importCurriculumFromFiles(
         versionCode,
         'Community Reference CDCs (Unverified)',
         branches.source?.repository ?? 'https://github.com/crux-bphc/chronofactorem-rewrite',
-        branches.source?.file ?? 'frontend/src/data/CDCs.json',
+        newCdcs
+          ? 'frontend/src/data/CDCs.json + frontend/src/data/NewCDCs.json (1-2)'
+          : (branches.source?.file ?? 'frontend/src/data/CDCs.json'),
         (branches.important_notes ?? []).join(' '),
       ],
     );
@@ -175,7 +197,7 @@ export async function importCurriculumFromFiles(
     // Clear existing requirements for this version so re-imports are exact
     await tx.query('DELETE FROM programme_requirements WHERE curriculum_version_id = $1', [cvId]);
 
-    for (const [progCode, semesters] of Object.entries(cdcs)) {
+    for (const [progCode, semesters] of Object.entries(mergedCdcs)) {
       for (const [semLabel, courseList] of Object.entries(semesters)) {
         for (let i = 0; i < courseList.length; i++) {
           const parsed = parseCdcCourseSpec(courseList[i]);

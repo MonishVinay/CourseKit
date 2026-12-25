@@ -39,6 +39,7 @@ describe('Coursekit API Integration, Privacy, and Registration Tests', () => {
       db,
       path.join(config.repoRoot, 'data/seed/branches.json'),
       path.join(config.repoRoot, 'data/seed/CDCs.json'),
+      path.join(config.repoRoot, 'data/seed/NewCDCs.json'),
     );
     await importCatalogueFromFile(
       db,
@@ -82,6 +83,7 @@ describe('Coursekit API Integration, Privacy, and Registration Tests', () => {
       payload: { email: 'f20250047@hyderabad.bits-pilani.ac.in' },
     });
     expect(res.statusCode).toBe(404);
+
     await prodApp.close();
   });
 
@@ -164,6 +166,38 @@ describe('Coursekit API Integration, Privacy, and Registration Tests', () => {
       'ECON F211',
       'MGTS F211',
     ]);
+
+    // Single degree A5 sem 1-2 -> uses NewCDCs.json with U-series alternatives offered in active Sem 2
+    const a5Res = await app.inject({
+      method: 'PUT',
+      url: '/api/profile/onboarding',
+      headers: { cookie },
+      payload: {
+        degreeType: 'single',
+        primaryBranchCode: 'A5',
+        currentSemester: '1-2',
+      },
+    });
+    expect(a5Res.statusCode).toBe(200);
+
+    const a5RecRes = await app.inject({
+      method: 'GET',
+      url: '/api/curriculum/my-recommendations',
+      headers: { cookie },
+    });
+    expect(a5RecRes.statusCode).toBe(200);
+    const a5Rec = a5RecRes.json();
+    expect(a5Rec.hasVerifiedBatchCurriculum).toBe(false);
+    const mathAlt = a5Rec.requirements.find(
+      (r: { rawSpec: string }) => r.rawSpec === 'MATH/MATH U102/U112',
+    );
+    expect(mathAlt).toBeTruthy();
+    expect(mathAlt.requirementType).toBe('alternative');
+    expect(mathAlt.options.map((o: { courseCode: string }) => o.courseCode)).toEqual([
+      'MATH U102',
+      'MATH U112',
+    ]);
+    expect(mathAlt.options.every((o: { offeredInActiveSemester: boolean }) => o.offeredInActiveSemester)).toBe(true);
   });
 
   it('enforces 8-course limit, unlimited extras, independent L/T/P, drafts, and registration workflow', async () => {

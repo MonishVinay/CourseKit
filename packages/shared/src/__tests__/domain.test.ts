@@ -9,6 +9,7 @@ import {
   previewSectionClash,
   suggestCourseReplacements,
   suggestRegistrationAdjustments,
+  toggleSectionWithReplacement,
   type CatalogueCourse,
   type TimetableSelectionItem,
 } from '../index.js';
@@ -663,5 +664,142 @@ describe('Exam schedule summary builder', () => {
       courseCode: 'BITS F240',
       isComplete: false,
     });
+  });
+});
+
+describe('Single-section-per-component enforcement and replacement', () => {
+  it('replaces existing section of the same component, keeps other components independent, and recalculates clashes', () => {
+    const map = makeFixtureCatalogue();
+    const cs212 = map.get(1)!;
+    const math211 = map.get(2)!;
+
+    // Select CS F212 L1 (101) + P1 (102 Tue P6), plus MATH F211 L1 (201) + T1 (202 Tue P6 -> clashes with CS F212 P1!)
+    let selections: TimetableSelectionItem[] = [
+      { offeringId: 1, sectionId: 101, isRegistered: false },
+      { offeringId: 1, sectionId: 102, isRegistered: false },
+      { offeringId: 2, sectionId: 201, isRegistered: false },
+      { offeringId: 2, sectionId: 202, isRegistered: false },
+    ];
+    expect(analyzeTimetable(selections, map).classClashes).toHaveLength(1);
+
+    // Replace CS F212 P1 (102) with P2 (103 Thu P6): P1 replaced, L1 kept, clash cleared!
+    const swapPractical = toggleSectionWithReplacement({
+      currentSelections: selections,
+      course: cs212,
+      sectionId: 103,
+    });
+    expect(swapPractical.ok).toBe(true);
+    expect(swapPractical.action).toBe('replaced');
+    expect(swapPractical.replacedSectionIds).toEqual([102]);
+    expect(swapPractical.nextSelections).toEqual([
+      { offeringId: 1, sectionId: 101 },
+      { offeringId: 2, sectionId: 201 },
+      { offeringId: 2, sectionId: 202 },
+      { offeringId: 1, sectionId: 103 },
+    ]);
+    expect(analyzeTimetable(swapPractical.nextSelections, map).classClashes).toHaveLength(0);
+
+    // Same-component clash preview ignores the section being replaced (CS F212 P2 vs P1),
+    // but still warns if replacement clashes with another course/component (MATH F211 T2 vs T1 stays clash-free)
+    const previewP2 = previewSectionClash(selections, { offeringId: 1, sectionId: 103 }, map);
+    expect(previewP2.willClash).toBe(false);
+
+    // Add a second lecture L2 to CS F212 overlapping L1 at Mon P3: previewing L2 should NOT clash with L1 since L2 replaces L1
+    const cs212WithL2: CatalogueCourse = {
+      ...cs212,
+      sections: [
+        ...cs212.sections,
+        {
+          id: 104,
+          offeringId: 1,
+          sectionCode: 'L2',
+          component: 'lecture',
+          instructors: ['Prof L2'],
+          meetings: [{ day: 'mon', period: 3, room: 'F107' }],
+        },
+      ],
+    };
+    const mapWithL2 = new Map(map);
+    mapWithL2.set(1, cs212WithL2);
+    const previewL2 = previewSectionClash(selections, { offeringId: 1, sectionId: 104 }, mapWithL2);
+    expect(previewL2.willClash).toBe(false);
+
+    // Replacing MATH F211 T1 (202) with T2 (203) works even when timetable is at MAX_TIMETABLE_COURSES (8 distinct courses)
+    selections = [
+      ...selections,
+      { offeringId: 3, sectionId: 301, isRegistered: false },
+      { offeringId: 4, sectionId: 401, isRegistered: false },
+      { offeringId: 5, sectionId: 501, isRegistered: false },
+      { offeringId: 6, sectionId: 601, isRegistered: false },
+      { offeringId: 7, sectionId: 701, isRegistered: false },
+      { offeringId: 8, sectionId: 801, isRegistered: false },
+    ];
+    const swapAtMax = toggleSectionWithReplacement({
+      currentSelections: selections,
+      course: math211,
+      sectionId: 203,
+      maxCourses: 8,
+    });
+    expect(swapAtMax.ok).toBe(true);
+    expect(swapAtMax.action).toBe('replaced');
+    expect(swapAtMax.replacedSectionIds).toEqual([202]);
+  });
+
+  it('prevents replacing or removing confirmed registered sections while allowing unregistered components', () => {
+    const map = makeFixtureCatalogue();
+    const cs212 = map.get(1)!;
+    const cs212WithL2: CatalogueCourse = {
+      ...cs212,
+      sections: [
+        ...cs212.sections,
+        {
+          id: 104,
+          offeringId: 1,
+          sectionCode: 'L2',
+          component: 'lecture',
+          instructors: ['Prof L2'],
+          meetings: [{ day: 'fri', period: 2, room: 'F107' }],
+        },
+      ],
+    };
+
+    const current: TimetableSelectionItem[] = [
+      { offeringId: 1, sectionId: 101, isRegistered: true }, // L1 confirmed registered
+      { offeringId: 1, sectionId: 102, isRegistered: false }, // P1 planned
+    ];
+
+    // Trying to replace confirmed L1 with L2 is blocked
+    const replaceLocked = toggleSectionWithReplacement({
+      currentSelections: current,
+      course: cs212WithL2,
+      sectionId: 104,
+      enforceRegistrationLock: true,
+    });
+    expect(replaceLocked.ok).toBe(false);
+    expect(replaceLocked.errorCode).toBe('REGISTERED_SECTION_LOCKED');
+
+    // Trying to uncheck confirmed L1 is blocked
+    const removeLocked = toggleSectionWithReplacement({
+      currentSelections: current,
+      course: cs212WithL2,
+      sectionId: 101,
+      enforceRegistrationLock: true,
+    });
+    expect(removeLocked.ok).toBe(false);
+    expect(removeLocked.errorCode).toBe('REGISTERED_SECTION_LOCKED');
+
+    // Replacing unregistered P1 with P2 succeeds while keeping confirmed L1 intact
+    const swapUnregistered = toggleSectionWithReplacement({
+      currentSelections: current,
+      course: cs212WithL2,
+      sectionId: 103,
+      enforceRegistrationLock: true,
+    });
+    expect(swapUnregistered.ok).toBe(true);
+    expect(swapUnregistered.action).toBe('replaced');
+    expect(swapUnregistered.nextSelections).toEqual([
+      { offeringId: 1, sectionId: 101 },
+      { offeringId: 1, sectionId: 103 },
+    ]);
   });
 });

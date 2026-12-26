@@ -6,6 +6,7 @@ import { createDbPool, type DbPool } from '../db/client.js';
 import { runMigrations } from '../db/migrate.js';
 import { importCatalogueFromFile } from '../importers/catalogue.js';
 import { importCurriculumFromFiles } from '../importers/curriculum.js';
+import { findDuplicateComponentSelections } from '../services/timetables.js';
 
 function extractCookie(setCookieHeader: string | string[] | undefined): string {
   const arr = Array.isArray(setCookieHeader) ? setCookieHeader : setCookieHeader ? [setCookieHeader] : [];
@@ -68,12 +69,14 @@ describe('Coursekit API Integration, Privacy, and Registration Tests', () => {
     await db.close();
   });
 
-  it('rejects ENABLE_DEV_AUTH=true in production and hides dev auth routes', async () => {
+  it('rejects ENABLE_DEV_AUTH=true and DEMO_MODE=true in production and hides dev auth routes', async () => {
     expect(() => loadConfig({ NODE_ENV: 'production', ENABLE_DEV_AUTH: 'true' })).toThrow();
+    expect(() => loadConfig({ NODE_ENV: 'production', DEMO_MODE: 'true' })).toThrow();
 
     const prodConfig = loadConfig({
       NODE_ENV: 'production',
       ENABLE_DEV_AUTH: 'false',
+      DEMO_MODE: 'false',
       SESSION_SECRET: 'prod-secret-at-least-32-characters-long-xyz',
     });
     const prodApp = (await buildApp({ config: prodConfig, db, enableRateLimit: false })).app;
@@ -83,6 +86,11 @@ describe('Coursekit API Integration, Privacy, and Registration Tests', () => {
       payload: { email: 'f20250047@hyderabad.bits-pilani.ac.in' },
     });
     expect(res.statusCode).toBe(404);
+    const accRes = await prodApp.inject({
+      method: 'GET',
+      url: '/api/auth/dev/accounts',
+    });
+    expect(accRes.statusCode).toBe(404);
 
     // Missing hashed frontend assets must return 404 rather than HTML SPA fallback
     const missingAssetRes = await prodApp.inject({
@@ -236,13 +244,20 @@ describe('Coursekit API Integration, Privacy, and Registration Tests', () => {
     expect(overLimit.statusCode).toBe(400);
     expect(overLimit.json().error).toBe('MAX_COURSES_EXCEEDED');
 
-    // 8 distinct courses (with multiple independent sections of course 0) should succeed
+    // 8 distinct courses (with multiple independent L/T/P sections on a multi-component course) should succeed
     const eightSelections = nineSelections.slice(0, 8);
-    if (nineCourses[0].sections.length > 1) {
-      eightSelections.push({
-        offeringId: nineCourses[0].offeringId,
-        sectionId: nineCourses[0].sections[1].id,
-      });
+    const multiCompCourse = nineCourses
+      .slice(0, 8)
+      .find((c) => new Set(c.sections.map((s) => s.component)).size > 1);
+    if (multiCompCourse) {
+      const firstComp = multiCompCourse.sections[0].component;
+      const otherCompSec = multiCompCourse.sections.find((s) => s.component !== firstComp);
+      if (otherCompSec) {
+        eightSelections.push({
+          offeringId: multiCompCourse.offeringId,
+          sectionId: otherCompSec.id,
+        });
+      }
     }
     const okSave = await app.inject({
       method: 'PUT',
@@ -311,6 +326,140 @@ describe('Coursekit API Integration, Privacy, and Registration Tests', () => {
       },
     });
     expect(dropLocked.statusCode).toBe(409);
+
+    // Pick a course with at least 2 sections of the same component (and preferably another independent component)
+    const multiSameCompCourse = catalogueCourses.find((c) => {
+      const counts = new Map<string, number>();
+      for (const s of c.sections) {
+        counts.set(s.component, (counts.get(s.component) ?? 0) + 1);
+      }
+      return Array.from(counts.values()).some((n) => n >= 2);
+    });
+    expect(multiSameCompCourse).toBeTruthy();
+
+    const compBuckets = new Map<string, { id: number; sectionCode: string; component: string }[]>();
+    for (const s of multiSameCompCourse!.sections) {
+      const arr = compBuckets.get(s.component) ?? [];
+      arr.push(s);
+      compBuckets.set(s.component, arr);
+    }
+    const [dupComp, dupSecs] = Array.from(compBuckets.entries()).find(([, arr]) => arr.length >= 2)!;
+    const otherComp = Array.from(compBuckets.entries()).find(([comp]) => comp !== dupComp)?.[1]?.[0];
+
+    // Create two isolated drafts for duplicate-component, replacement, and registration-lock checks
+    const draftARes = await app.inject({
+      method: 'POST',
+      url: '/api/timetables',
+      headers: { cookie },
+      payload: { name: 'Section Isolation A', makeMain: false },
+    });
+    const draftA = draftARes.json().timetable;
+
+    const draftBRes = await app.inject({
+      method: 'POST',
+      url: '/api/timetables',
+      headers: { cookie },
+      payload: { name: 'Section Isolation B', makeMain: false },
+    });
+    const draftB = draftBRes.json().timetable;
+
+    const initialDraftASelections = [
+      { offeringId: multiSameCompCourse!.offeringId, sectionId: dupSecs[0].id },
+      ...(otherComp
+        ? [{ offeringId: multiSameCompCourse!.offeringId, sectionId: otherComp.id }]
+        : []),
+    ];
+    const saveDraftA = await app.inject({
+      method: 'PUT',
+      url: `/api/timetables/${draftA.id}/sections`,
+      headers: { cookie },
+      payload: { selections: initialDraftASelections, expectedVersion: draftA.version },
+    });
+    expect(saveDraftA.statusCode).toBe(200);
+
+    // Backend rejects duplicate sections of the same component without modifying existing draftA data
+    const dupRes = await app.inject({
+      method: 'PUT',
+      url: `/api/timetables/${draftA.id}/sections`,
+      headers: { cookie },
+      payload: {
+        selections: [
+          { offeringId: multiSameCompCourse!.offeringId, sectionId: dupSecs[0].id },
+          { offeringId: multiSameCompCourse!.offeringId, sectionId: dupSecs[1].id },
+        ],
+      },
+    });
+    expect(dupRes.statusCode).toBe(400);
+    expect(dupRes.json().error).toBe('DUPLICATE_COMPONENT_SELECTION');
+
+    // Draft A selections remain completely intact after rejected write, and Draft B remains empty/isolated
+    const draftACheck = await app.inject({
+      method: 'GET',
+      url: `/api/timetables/${draftA.id}`,
+      headers: { cookie },
+    });
+    expect(draftACheck.json().timetable.selections).toHaveLength(initialDraftASelections.length);
+
+    const draftBCheck = await app.inject({
+      method: 'GET',
+      url: `/api/timetables/${draftB.id}`,
+      headers: { cookie },
+    });
+    expect(draftBCheck.json().timetable.selections).toHaveLength(0);
+
+    // Replacing dupSecs[0] -> dupSecs[1] in Draft A succeeds and leaves otherComp intact
+    const replacedDraftASelections = [
+      { offeringId: multiSameCompCourse!.offeringId, sectionId: dupSecs[1].id },
+      ...(otherComp
+        ? [{ offeringId: multiSameCompCourse!.offeringId, sectionId: otherComp.id }]
+        : []),
+    ];
+    const replaceDraftA = await app.inject({
+      method: 'PUT',
+      url: `/api/timetables/${draftA.id}/sections`,
+      headers: { cookie },
+      payload: { selections: replacedDraftASelections },
+    });
+    expect(replaceDraftA.statusCode).toBe(200);
+    expect(replaceDraftA.json().timetable.selections.map((s: { sectionId: number }) => s.sectionId).sort()).toEqual(
+      replacedDraftASelections.map((s) => s.sectionId).sort(),
+    );
+
+    // Registration mode lock: even without preserveConfirmedRegistrations flag, replacing a confirmed
+    // registered section in a registration copy is blocked with 409 REGISTERED_SECTION_LOCKED
+    const regLockRes = await app.inject({
+      method: 'POST',
+      url: '/api/timetables/start-registration',
+      headers: { cookie },
+      payload: { sourceDraftId: draftA.id, name: 'Reg Lock Check' },
+    });
+    const regLockTt = regLockRes.json().timetable;
+
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/timetables/${regLockTt.id}/registrations`,
+      headers: { cookie },
+      payload: { updates: [{ sectionId: dupSecs[1].id, isRegistered: true }] },
+    });
+
+    const replaceLockedAttempt = await app.inject({
+      method: 'PUT',
+      url: `/api/timetables/${regLockTt.id}/sections`,
+      headers: { cookie },
+      payload: {
+        selections: [
+          { offeringId: multiSameCompCourse!.offeringId, sectionId: dupSecs[0].id },
+          ...(otherComp
+            ? [{ offeringId: multiSameCompCourse!.offeringId, sectionId: otherComp.id }]
+            : []),
+        ],
+      },
+    });
+    expect(replaceLockedAttempt.statusCode).toBe(409);
+    expect(replaceLockedAttempt.json().error).toBe('REGISTERED_SECTION_LOCKED');
+
+    // Audit helper confirms zero duplicate component selections exist across all persisted timetables
+    expect(await findDuplicateComponentSelections(db)).toEqual([]);
   });
 
   it('enforces all social privacy levels, revokes access immediately, and never leaks emails/lists', async () => {

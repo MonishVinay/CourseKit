@@ -4,6 +4,7 @@ import {
   buildExamScheduleSummary,
   getCourseExamStatus,
   previewSectionClash,
+  toggleSectionWithReplacement,
   type CatalogueCourse,
   type CatalogueSection,
   type SectionPresenceResponse,
@@ -158,6 +159,10 @@ export function BuilderPage() {
     () => new Set((detail?.selections ?? []).map((s) => s.sectionId)),
     [detail?.selections],
   );
+  const registeredSectionIds = useMemo(
+    () => new Set((detail?.selections ?? []).filter((s) => s.isRegistered).map((s) => s.sectionId)),
+    [detail?.selections],
+  );
 
   const selectedCoursesGrouped = useMemo(() => {
     if (!detail) return [];
@@ -211,7 +216,12 @@ export function BuilderPage() {
     setSaveStatus('saving');
     setErrorMsg(null);
     try {
-      const res = await api.replaceSelections(detail.id, nextSelections, detail.version);
+      const res = await api.replaceSelections(
+        detail.id,
+        nextSelections,
+        detail.version,
+        Boolean(detail.isRegistrationCopy || detail.registeredSectionCount > 0),
+      );
       setDetail(res.timetable);
       setSummaries((prev) =>
         prev.map((s) =>
@@ -237,42 +247,48 @@ export function BuilderPage() {
 
   const handleToggleSection = async (course: CatalogueCourse, sectionId: number) => {
     if (!detail) return;
-    const isSelected = selectedSectionIds.has(sectionId);
 
-    if (isSelected) {
-      const next = detail.selections
-        .filter((s) => s.sectionId !== sectionId)
-        .map((s) => ({ offeringId: s.offeringId, sectionId: s.sectionId }));
+    const result = toggleSectionWithReplacement({
+      currentSelections: detail.selections,
+      course,
+      sectionId,
+      enforceRegistrationLock: true,
+      maxCourses: MAX_TIMETABLE_COURSES,
+    });
 
-      const remainingForCourse = next.some((s) => s.offeringId === course.offeringId);
+    if (!result.ok) {
+      setErrorMsg(result.errorMessage ?? 'Could not update section selection.');
+      return;
+    }
+
+    if (result.action === 'removed') {
+      const remainingForCourse = result.nextSelections.some(
+        (s) => s.offeringId === course.offeringId,
+      );
       if (!remainingForCourse && mandatoryCourseCodes.has(course.code)) {
         setPendingRemoval({
           offeringId: course.offeringId,
           courseCode: course.code,
-          nextSelections: next,
+          nextSelections: result.nextSelections,
         });
         return;
       }
-
-      await commitSelections(next);
-    } else {
-      const alreadyInTimetable = selectedOfferingIds.has(course.offeringId);
-      if (!alreadyInTimetable && selectedOfferingIds.size >= MAX_TIMETABLE_COURSES) {
-        setErrorMsg(
-          `Maximum of ${MAX_TIMETABLE_COURSES} distinct courses reached. Remove a course or add "${course.code}" to Extra Courses instead.`,
-        );
-        return;
-      }
-      const next = [
-        ...detail.selections.map((s) => ({ offeringId: s.offeringId, sectionId: s.sectionId })),
-        { offeringId: course.offeringId, sectionId },
-      ];
-      await commitSelections(next);
     }
+
+    await commitSelections(result.nextSelections);
   };
 
   const handleRemoveCourseCompletely = async (course: CatalogueCourse) => {
     if (!detail) return;
+    const hasLockedSection = detail.selections.some(
+      (s) => s.offeringId === course.offeringId && s.isRegistered,
+    );
+    if (hasLockedSection) {
+      setErrorMsg(
+        `${course.code} has confirmed registered section(s). Unmark registration in Registration mode before removing it.`,
+      );
+      return;
+    }
     const next = detail.selections
       .filter((s) => s.offeringId !== course.offeringId)
       .map((s) => ({ offeringId: s.offeringId, sectionId: s.sectionId }));
@@ -446,9 +462,10 @@ export function BuilderPage() {
   const renderPreClashBadge = (course: CatalogueCourse, sec: CatalogueSection) => {
     if (!detail) return null;
     if (selectedSectionIds.has(sec.id)) {
+      const isReg = registeredSectionIds.has(sec.id);
       return (
         <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
-          <CheckCircle2 className="w-2.5 h-2.5" /> Added
+          <CheckCircle2 className="w-2.5 h-2.5" /> {isReg ? 'Registered (Locked)' : 'Added'}
         </span>
       );
     }
@@ -1037,18 +1054,11 @@ export function BuilderPage() {
                               <div className="flex flex-wrap gap-1">
                                 {allComp.map((sec) => {
                                   const active = sectionIds.has(sec.id);
+                                  const isReg = registeredSectionIds.has(sec.id);
                                   const preview =
                                     !active && detail
                                       ? previewSectionClash(
-                                          // Simulate swapping within same component if 1 active, or adding
-                                          detail.selections.filter(
-                                            (s) =>
-                                              !(
-                                                s.offeringId === course.offeringId &&
-                                                course.sections.find((x) => x.id === s.sectionId)
-                                                  ?.component === comp
-                                              ),
-                                          ),
+                                          detail.selections,
                                           { offeringId: course.offeringId, sectionId: sec.id },
                                           byOfferingId,
                                         )
@@ -1065,14 +1075,18 @@ export function BuilderPage() {
                                       onClick={() => void handleToggleSection(course, sec.id)}
                                       title={
                                         active
-                                          ? 'Click to remove section'
+                                          ? isReg
+                                            ? 'Confirmed registered (unmark in Registration mode to change)'
+                                            : 'Click to remove section'
                                           : preview?.willClash
                                             ? 'Clashes with current timetable'
                                             : formatSectionSchedule(sec)
                                       }
                                       className={`font-mono-code text-[11px] font-semibold px-2 py-1 rounded-lg border cursor-pointer transition-colors ${
                                         active
-                                          ? 'bg-[#3B5BDB] text-white border-[#3B5BDB]'
+                                          ? isReg
+                                            ? 'bg-emerald-600 text-white border-emerald-600'
+                                            : 'bg-[#3B5BDB] text-white border-[#3B5BDB]'
                                           : preview?.willClash
                                             ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
                                             : 'bg-stone-50 text-zinc-700 border-stone-200 hover:bg-indigo-50'

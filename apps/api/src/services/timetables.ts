@@ -401,26 +401,45 @@ export async function replaceTimetableSelections(
       );
     }
 
-    // Validate all requested sections belong to the timetable's semester and stated offering
+    // Validate all requested sections belong to the timetable's semester and stated offering,
+    // and enforce at most one section per component type (lecture, tutorial, practical) per course.
     if (deduped.length > 0) {
       const secIds = deduped.map((d) => d.sectionId);
-      const validSecs = await tx.query<{ id: number; offering_id: number }>(
-        `SELECT s.id, s.offering_id
+      const validSecs = await tx.query<{
+        id: number;
+        offering_id: number;
+        component: 'lecture' | 'tutorial' | 'practical';
+      }>(
+        `SELECT s.id, s.offering_id, s.component
          FROM sections s
          JOIN course_offerings co ON co.id = s.offering_id
          WHERE co.semester_id = $1 AND s.id = ANY($2::int[])`,
         [tt.semester_id, secIds],
       );
-      const validMap = new Map(validSecs.rows.map((r) => [r.id, r.offering_id]));
+      const validMap = new Map(
+        validSecs.rows.map((r) => [r.id, { offeringId: r.offering_id, component: r.component }]),
+      );
+      const seenCourseComponents = new Map<string, number>();
+
       for (const item of deduped) {
-        const realOffering = validMap.get(item.sectionId);
-        if (realOffering === undefined || realOffering !== item.offeringId) {
+        const secMeta = validMap.get(item.sectionId);
+        if (!secMeta || secMeta.offeringId !== item.offeringId) {
           throw new AppError(
             400,
             'INVALID_SECTION',
             `Section ${item.sectionId} does not belong to offering ${item.offeringId} in this semester.`,
           );
         }
+
+        const compKey = `${item.offeringId}:${secMeta.component}`;
+        if (seenCourseComponents.has(compKey)) {
+          throw new AppError(
+            400,
+            'DUPLICATE_COMPONENT_SELECTION',
+            `Only one ${secMeta.component} section may be selected per course. Replace the existing ${secMeta.component} section instead.`,
+          );
+        }
+        seenCourseComponents.set(compKey, item.sectionId);
       }
     }
 
@@ -435,17 +454,20 @@ export async function replaceTimetableSelections(
     );
     const existingMap = new Map(existingRes.rows.map((r) => [r.section_id, r]));
 
-    // If preserveConfirmedRegistrations (or registration copy), ensure registered sections are not silently dropped
-    if (options.preserveConfirmedRegistrations) {
-      const nextSet = new Set(deduped.map((d) => d.sectionId));
-      for (const prev of existingRes.rows) {
-        if (prev.is_registered && !nextSet.has(prev.section_id)) {
-          throw new AppError(
-            409,
-            'REGISTERED_SECTION_LOCKED',
-            'Confirmed registered sections cannot be removed during adjustment. Unmark the registration first if intentional.',
-          );
-        }
+    // Ensure confirmed registered sections cannot be removed or replaced in registration mode
+    // (or whenever preserveConfirmedRegistrations / any confirmed registration is present)
+    const nextSet = new Set(deduped.map((d) => d.sectionId));
+    for (const prev of existingRes.rows) {
+      if (
+        prev.is_registered &&
+        !nextSet.has(prev.section_id) &&
+        (options.preserveConfirmedRegistrations || tt.is_registration_copy || prev.is_registered)
+      ) {
+        throw new AppError(
+          409,
+          'REGISTERED_SECTION_LOCKED',
+          'Confirmed registered sections cannot be removed or replaced during registration. Unmark the registration first if intentional.',
+        );
       }
     }
 
@@ -656,4 +678,40 @@ export async function updateSectionRegistrationFlags(
 
     return getTimetableDetailForOwner(tx, timetableId, studentId);
   });
+}
+
+export interface DuplicateComponentRecord {
+  timetableId: string;
+  offeringId: number;
+  component: 'lecture' | 'tutorial' | 'practical';
+  sectionIds: number[];
+}
+
+/**
+ * Non-destructive audit helper to detect any legacy timetables containing multiple
+ * sections of the same component type for a course.
+ */
+export async function findDuplicateComponentSelections(
+  db: DbClient,
+): Promise<DuplicateComponentRecord[]> {
+  const res = await db.query<{
+    timetable_id: string;
+    offering_id: number;
+    component: 'lecture' | 'tutorial' | 'practical';
+    section_ids: number[];
+  }>(
+    `SELECT ts.timetable_id, ts.offering_id, s.component,
+            ARRAY_AGG(ts.section_id ORDER BY ts.section_id) AS section_ids
+     FROM timetable_sections ts
+     JOIN sections s ON s.id = ts.section_id
+     GROUP BY ts.timetable_id, ts.offering_id, s.component
+     HAVING COUNT(*) > 1`,
+  );
+
+  return res.rows.map((r) => ({
+    timetableId: r.timetable_id,
+    offeringId: r.offering_id,
+    component: r.component,
+    sectionIds: r.section_ids.map(Number),
+  }));
 }

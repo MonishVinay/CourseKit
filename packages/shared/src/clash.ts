@@ -1,6 +1,7 @@
 import { evaluateCourseExamStatus } from './exams.js';
 import {
   DAYS,
+  MAX_TIMETABLE_COURSES,
   type CatalogueCourse,
   type CatalogueSection,
   type ClashAnalysis,
@@ -346,7 +347,14 @@ export function previewSectionClash(
     return { willClash: false, classClashes: [], examClashes: [] };
   }
 
-  // 1. Direct class slot clashes against current selections
+  // Simulate replacing any existing section of the same (offeringId, component)
+  const effectiveSelections = currentSelections.filter((sel) => {
+    if (sel.offeringId !== candidate.offeringId) return true;
+    const sec = candidateCourse.sections.find((s) => s.id === sel.sectionId);
+    return sec?.component !== candidateSection.component;
+  });
+
+  // 1. Direct class slot clashes against remaining selections
   const slotOwnerMap = new Map<
     string,
     {
@@ -358,7 +366,7 @@ export function previewSectionClash(
     }[]
   >();
 
-  for (const sel of currentSelections) {
+  for (const sel of effectiveSelections) {
     const course = catalogueByOfferingId.get(sel.offeringId);
     const sec = course?.sections.find((s) => s.id === sel.sectionId);
     if (!course || !sec) continue;
@@ -402,7 +410,7 @@ export function previewSectionClash(
   }
 
   // 2. Exam clashes introduced by selecting candidate
-  const hypothetical = [...currentSelections, candidate];
+  const hypothetical = [...effectiveSelections, candidate];
   const fullAnalysis = analyzeTimetable(hypothetical, catalogueByOfferingId);
   const examClashes: {
     examType: 'midsemester' | 'comprehensive';
@@ -588,5 +596,125 @@ export function buildExamScheduleSummary(
     includedCourseCount,
     midsemester,
     comprehensive,
+  };
+}
+
+export interface SectionToggleResult {
+  ok: boolean;
+  errorCode?: 'MAX_COURSES_EXCEEDED' | 'REGISTERED_SECTION_LOCKED' | 'SECTION_NOT_FOUND';
+  errorMessage?: string;
+  nextSelections: { offeringId: number; sectionId: number }[];
+  replacedSectionIds: number[];
+  action: 'added' | 'replaced' | 'removed' | 'blocked';
+}
+
+/**
+ * Toggles or replaces a section for a course while enforcing at most one section
+ * per component type (lecture, tutorial, practical) per course in a draft.
+ *
+ * When `enforceRegistrationLock` is true, sections marked `isRegistered` cannot be
+ * removed or replaced until explicitly unmarked.
+ */
+export function toggleSectionWithReplacement(params: {
+  currentSelections: Pick<TimetableSelectionItem, 'offeringId' | 'sectionId' | 'isRegistered'>[];
+  course: CatalogueCourse;
+  sectionId: number;
+  enforceRegistrationLock?: boolean;
+  maxCourses?: number;
+}): SectionToggleResult {
+  const {
+    currentSelections,
+    course,
+    sectionId,
+    enforceRegistrationLock = true,
+    maxCourses = MAX_TIMETABLE_COURSES,
+  } = params;
+
+  const currentPairs = currentSelections.map((s) => ({
+    offeringId: s.offeringId,
+    sectionId: s.sectionId,
+  }));
+
+  const targetSection = course.sections.find((s) => s.id === sectionId);
+  if (!targetSection) {
+    return {
+      ok: false,
+      errorCode: 'SECTION_NOT_FOUND',
+      errorMessage: `Section ${sectionId} was not found for ${course.code}.`,
+      nextSelections: currentPairs,
+      replacedSectionIds: [],
+      action: 'blocked',
+    };
+  }
+
+  const existingExact = currentSelections.find((s) => s.sectionId === sectionId);
+  if (existingExact) {
+    if (enforceRegistrationLock && existingExact.isRegistered) {
+      return {
+        ok: false,
+        errorCode: 'REGISTERED_SECTION_LOCKED',
+        errorMessage: `${course.code} ${targetSection.sectionCode} is confirmed registered. Unmark its registration in Registration mode before removing it.`,
+        nextSelections: currentPairs,
+        replacedSectionIds: [],
+        action: 'blocked',
+      };
+    }
+
+    return {
+      ok: true,
+      nextSelections: currentPairs.filter((s) => s.sectionId !== sectionId),
+      replacedSectionIds: [],
+      action: 'removed',
+    };
+  }
+
+  const sectionById = new Map(course.sections.map((s) => [s.id, s]));
+  const sameComponentSelections = currentSelections.filter(
+    (s) =>
+      s.offeringId === course.offeringId &&
+      sectionById.get(s.sectionId)?.component === targetSection.component,
+  );
+
+  if (enforceRegistrationLock) {
+    const lockedSameComp = sameComponentSelections.filter((s) => s.isRegistered);
+    if (lockedSameComp.length > 0) {
+      const lockedCodes = lockedSameComp
+        .map((s) => sectionById.get(s.sectionId)?.sectionCode ?? String(s.sectionId))
+        .join(', ');
+      return {
+        ok: false,
+        errorCode: 'REGISTERED_SECTION_LOCKED',
+        errorMessage: `Confirmed registered section ${course.code} ${lockedCodes} cannot be replaced. Unmark its registration in Registration mode first.`,
+        nextSelections: currentPairs,
+        replacedSectionIds: [],
+        action: 'blocked',
+      };
+    }
+  }
+
+  const distinctOfferings = new Set(currentSelections.map((s) => s.offeringId));
+  if (!distinctOfferings.has(course.offeringId) && distinctOfferings.size >= maxCourses) {
+    return {
+      ok: false,
+      errorCode: 'MAX_COURSES_EXCEEDED',
+      errorMessage: `Maximum of ${maxCourses} distinct courses reached. Remove a course or add "${course.code}" to Extra Courses instead.`,
+      nextSelections: currentPairs,
+      replacedSectionIds: [],
+      action: 'blocked',
+    };
+  }
+
+  const replacedIds = sameComponentSelections.map((s) => s.sectionId);
+  const replacedSet = new Set(replacedIds);
+  const nextSelections = [
+    ...currentPairs.filter((s) => !replacedSet.has(s.sectionId)),
+    { offeringId: course.offeringId, sectionId },
+  ];
+
+  return {
+    ok: true,
+    nextSelections,
+    replacedSectionIds: replacedIds,
+    action: replacedIds.length > 0 ? 'replaced' : 'added',
   };
 }

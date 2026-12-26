@@ -85,10 +85,58 @@ test.describe('Coursekit End-to-End Flow', () => {
     await expect(examSummary.locator('th', { hasText: 'Time' }).first()).toBeVisible();
     await expect(examSummary.locator('td', { hasText: 'DATA STRUCTURES & ALGO' }).first()).toBeVisible();
 
-    // Verify pre-selection clash indicator before adding a clashing section (CS F241 L2 clashes with L1 on Mon/Wed/Fri P8)
+    // Verify pre-selection clash indicator before adding a clashing section (CS F213 L1 clashes with CS F211 L1)
+    await page.getByPlaceholder(/Code or title/i).fill('CS F213');
+    await page.getByRole('button', { name: /CS F213/i }).first().click();
+    await expect(page.getByText(/Class clash: CS F211 L1/i).first()).toBeVisible();
+
+    // Verify single-section-per-component replacement & immediate clash recalculation on CS F241:
+    // L1 -> L2 replaces cleanly without false self-clash while keeping T1 & P3 independent;
+    // P3 -> P5 replaces P3 and triggers CS F212 P2 clash alert; P5 -> P4 clears it immediately.
     await page.getByPlaceholder(/Code or title/i).fill('CS F241');
     await page.getByRole('button', { name: /CS F241/i }).first().click();
-    await expect(page.getByText(/Class clash: CS F241 L1/i).first()).toBeVisible();
+    const sidebar = page.locator('aside');
+    const cs241L2 = sidebar.getByRole('checkbox', { name: /^L2\b/i });
+    const cs241L1 = sidebar.getByRole('checkbox', { name: /^L1\b/i });
+    await expect(cs241L2.locator('..')).toContainText('No clash');
+    await cs241L2.click();
+    await expect(cs241L2).toBeChecked();
+    await expect(cs241L1).not.toBeChecked();
+
+    const cs241P5 = sidebar.getByRole('checkbox', { name: /^P5\b/i });
+    const cs241P3 = sidebar.getByRole('checkbox', { name: /^P3\b/i });
+    const cs241P4 = sidebar.getByRole('checkbox', { name: /^P4\b/i });
+    await expect(cs241P5.locator('..')).toContainText(/Class clash: CS F212 P2/i);
+    await cs241P5.click();
+    await expect(cs241P5).toBeChecked();
+    await expect(cs241P3).not.toBeChecked();
+    await expect(page.getByRole('alert').getByText(/Class Timing Clash/i)).toBeVisible();
+
+    await expect(cs241P4.locator('..')).toContainText('No clash');
+    await cs241P4.click();
+    await expect(cs241P4).toBeChecked();
+    await expect(cs241P5).not.toBeChecked();
+    await expect(page.getByText(/No class or exam clashes detected/i)).toBeVisible();
+    await expect(sidebar.getByRole('checkbox', { name: /^T1\b/i })).toBeChecked();
+
+    // Verify draft isolation: Alternative Sections Backup still retains its original sections (CS F241 P1)
+    const draftSwitcher = page.locator('#draft-switcher');
+    const altVal = await draftSwitcher
+      .locator('option', { hasText: 'Alternative Sections Backup' })
+      .getAttribute('value');
+    const mainVal = await draftSwitcher
+      .locator('option', { hasText: '2-2 CS Primary Plan' })
+      .getAttribute('value');
+    await draftSwitcher.selectOption(altVal!);
+    await page.getByRole('button', { name: /Selected \(/i }).click();
+    const altCs241Card = sidebar.locator('.rounded-xl', { hasText: 'CS F241' }).first();
+    await expect(altCs241Card).toBeVisible();
+    await expect(altCs241Card.getByRole('button', { name: /^P1\b/i })).toHaveClass(/bg-\[#3B5BDB\]/);
+    await expect(altCs241Card.getByRole('button', { name: /^P4\b/i })).not.toHaveClass(/bg-\[#3B5BDB\]/);
+    await draftSwitcher.selectOption(mainVal!);
+    await page.getByRole('button', { name: /Search Courses/i }).click();
+    await page.getByPlaceholder(/Code or title/i).fill('CS F241');
+    await page.getByRole('button', { name: /CS F241/i }).first().click();
 
     // Verify Horizontal / Vertical layout toggle
     await page.getByRole('button', { name: 'Horizontal' }).click();
@@ -139,6 +187,23 @@ test.describe('Coursekit End-to-End Flow', () => {
     const courseUnavailBtns = page.getByRole('button', { name: /Course Unavailable\?/i });
     await courseUnavailBtns.first().click();
     await expect(page.getByText('Course Swap Options')).toBeVisible();
+
+    // Mark CS F241 P4 registered in Registration mode and verify Builder prevents replacing it
+    const regCs241Btn = page
+      .locator('.rounded-xl', { hasText: 'CS F241' })
+      .getByRole('button', { name: /^P4\b/i });
+    await regCs241Btn.click();
+    await expect(regCs241Btn.locator('..')).toHaveClass(/border-emerald-400/);
+    await page.getByRole('link', { name: 'Timetable Builder' }).click();
+    await expect(page).toHaveURL(/\/builder/);
+    await page.getByPlaceholder(/Code or title/i).fill('CS F241');
+    await page.getByRole('button', { name: /CS F241/i }).first().click();
+    await expect(sidebar.getByRole('checkbox', { name: /^P4\b.*Registered \(Locked\)/i })).toBeChecked();
+    await sidebar.getByRole('checkbox', { name: /^P3\b/i }).click();
+    await expect(page.getByRole('alert')).toContainText(
+      /Confirmed registered section CS F241 P4 cannot be replaced/i,
+    );
+    await expect(sidebar.getByRole('checkbox', { name: /^P4\b/i })).toBeChecked();
 
     // 5. Social: search by partial name, 4-digit suffix, view mutual friend 4-9101 and private user 3-9318
     await page.getByRole('link', { name: 'Social' }).click();

@@ -438,13 +438,13 @@ export function BuilderPage() {
     });
     if (!q) {
       return [...list].sort((a, b) => {
-        const am = mandatoryCourseCodes.has(a.code) ? 0 : 1;
-        const bm = mandatoryCourseCodes.has(b.code) ? 0 : 1;
+        const am = mandatoryCourseCodes.has(a.code) || selectedOfferingIds.has(a.offeringId) ? 0 : 1;
+        const bm = mandatoryCourseCodes.has(b.code) || selectedOfferingIds.has(b.offeringId) ? 0 : 1;
         return am !== bm ? am - bm : a.code.localeCompare(b.code);
       });
     }
     return list;
-  }, [courses, search, deptFilter, mandatoryCourseCodes]);
+  }, [courses, search, deptFilter, mandatoryCourseCodes, selectedOfferingIds]);
 
   const formatSectionSchedule = (sec: CatalogueCourse['sections'][number]) => {
     const map = new Map<string, number[]>();

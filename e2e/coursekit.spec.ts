@@ -135,6 +135,27 @@ test.describe('Coursekit End-to-End Flow', () => {
     await expect(altCs241Card.getByRole('button', { name: /^P4\b/i })).not.toHaveClass(/bg-\[#3B5BDB\]/);
     await draftSwitcher.selectOption(mainVal!);
     await page.getByRole('button', { name: /Search Courses/i }).click();
+
+    // Verify selected non-CDC course (ECON F211) sorts to top alongside CDCs when search is empty, while extras (MGTS F211) do not
+    await page.getByPlaceholder(/Code or title/i).fill('ECON F211');
+    await page.getByRole('button', { name: /ECON F211/i }).first().click();
+    const econL1 = sidebar.getByRole('checkbox', { name: /^L1\b/i });
+    await econL1.click();
+    await expect(econL1).toBeChecked();
+    await page.getByPlaceholder(/Code or title/i).fill('');
+    const sidebarCourseCodes = await sidebar
+      .locator('.font-mono-code.font-bold.text-xs')
+      .allInnerTexts();
+    const econIdx = sidebarCourseCodes.indexOf('ECON F211');
+    const anIdx = sidebarCourseCodes.indexOf('AN F312');
+    const mgtsIdx = sidebarCourseCodes.indexOf('MGTS F211');
+    expect(econIdx).toBeGreaterThanOrEqual(0);
+    expect(anIdx).toBeGreaterThan(econIdx);
+    expect(mgtsIdx).toBe(-1); // Not in top 60 because extras are not promoted
+    await econL1.click();
+    await expect(page.getByRole('button', { name: /Selected \(4\)/i })).toBeVisible();
+    await expect(sidebar.getByText('ECON F211', { exact: true })).toHaveCount(0);
+
     await page.getByPlaceholder(/Code or title/i).fill('CS F241');
     await page.getByRole('button', { name: /CS F241/i }).first().click();
 

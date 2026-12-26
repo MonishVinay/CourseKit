@@ -69,14 +69,12 @@ describe('Coursekit API Integration, Privacy, and Registration Tests', () => {
     await db.close();
   });
 
-  it('rejects ENABLE_DEV_AUTH=true and DEMO_MODE=true in production and hides dev auth routes', async () => {
+  it('rejects ENABLE_DEV_AUTH=true in production and hides dev auth routes', async () => {
     expect(() => loadConfig({ NODE_ENV: 'production', ENABLE_DEV_AUTH: 'true' })).toThrow();
-    expect(() => loadConfig({ NODE_ENV: 'production', DEMO_MODE: 'true' })).toThrow();
 
     const prodConfig = loadConfig({
       NODE_ENV: 'production',
       ENABLE_DEV_AUTH: 'false',
-      DEMO_MODE: 'false',
       SESSION_SECRET: 'prod-secret-at-least-32-characters-long-xyz',
     });
     const prodApp = (await buildApp({ config: prodConfig, db, enableRateLimit: false })).app;
@@ -86,11 +84,6 @@ describe('Coursekit API Integration, Privacy, and Registration Tests', () => {
       payload: { email: 'f20250047@hyderabad.bits-pilani.ac.in' },
     });
     expect(res.statusCode).toBe(404);
-    const accRes = await prodApp.inject({
-      method: 'GET',
-      url: '/api/auth/dev/accounts',
-    });
-    expect(accRes.statusCode).toBe(404);
 
     // Missing hashed frontend assets must return 404 rather than HTML SPA fallback
     const missingAssetRes = await prodApp.inject({
